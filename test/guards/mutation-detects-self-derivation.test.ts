@@ -120,8 +120,15 @@ const RENAME_SERVER: Mutation = {
   replace: '"ost-mutant": {',
 };
 
-/** The commit before the repair. See the header for why the whole tree is needed. */
-const DEFECTIVE_ERA = "4521f06^";
+/**
+ * The commit before the repair. See the header for why the whole tree is needed.
+ *
+ * Named by the squash commit that landed the repair on `main` (#66), in full. It
+ * used to be `4521f06^`, the repair's commit on its PR branch, which `main` never
+ * contained once the PR was squash-merged: a full clone of `main` cannot resolve
+ * it, so CI failed here on every run with a full checkout.
+ */
+const DEFECTIVE_ERA = "a4fd4bbfa7468f1a90575fc1ed122f26fb190820^";
 
 interface Era {
   readonly label: string;
