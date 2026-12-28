@@ -180,6 +180,16 @@ const EXERCISE: Record<string, unknown[]> = {
   ost_set_evidence: [{ title: "Setup is slow", evidence: "assertion", note: "one voice" }],
   ost_set_instrument: [{ test: "A test", instrument: "npx vitest run test/a.test.ts", why: "names behaviour that does not exist yet" }],
   ost_flag_humans_required: [{ test: "Setup is slow", why: "interview" }],
+  ost_judge_test: [
+    {
+      test: "A test",
+      verdict: "inconclusive",
+      reasoning: "two of five interviews say so",
+      weighed: ["INBOX:interviews.md"],
+      uncovered: "the other three",
+    },
+  ],
+  ost_add_evidence: [{ title: "A test", evidence: "INBOX:interviews.md", why: "the second round of interviews" }],
   ost_annotate: [{ title: "Setup is slow", issue: "checked" }],
   ost_detach_nodes: [{ parent: OUTCOME, child: "Setup is slow", why: "re-parenting" }],
   ost_edit_node: [{ title: "Setup is slow", prose: "A sharper framing.", why: "the first draft conflated two needs" }],

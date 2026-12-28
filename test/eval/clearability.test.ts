@@ -407,6 +407,54 @@ const SCENARIOS: Record<string, Scenario> = {
     createRefusal: /ost-agent promote|not one of/,
   },
 
+  // 2026-12-28, from a cold agent with no plugin: it set `status: validated` by
+  // hand on nodes carrying no #unvalidated tag, so `no-self-validation` never saw
+  // it. The agent's surface cannot author this — `validated` is not a value the
+  // status argument takes — and it can clear one it finds by moving the node off
+  // `validated`, which is the honest repair when no promotion stands behind it.
+  "validated-without-promotion": {
+    setup: withOpportunity,
+    createPath: "ost_create_node, then ost_set_status validated — which the schema does not accept",
+    create: [
+      {
+        tool: "ost_create_node",
+        input: {
+          title: "A hand-validated win",
+          layer: "Solution",
+          parent: OPPORTUNITY,
+          body: "an idea",
+          evidence: "assertion",
+        },
+      },
+      { tool: "ost_set_status", input: { title: "A hand-validated win", status: "validated", note: "it went well" } },
+    ],
+    plant: (v) => put(v, { title: "A hand-validated win", layer: "Solution", status: "validated" }),
+    clearPath: "ost_set_status moving it off validated",
+    clear: [{ tool: "ost_set_status", input: { title: "A hand-validated win", status: "in-discovery", note: "no promotion backs this" } }],
+    expected: { mcp: { create: false, clear: true }, "ost-pass": { create: false, clear: true } },
+    createRefusal: /ost-agent promote|not one of/,
+  },
+
+  // Same trial: a free-form `## Results` block ("Verdict: threshold met") that
+  // used to clear the gate by existing. The agent cannot author one — the heading
+  // is reserved on every free-text argument — and cannot remove one either, for
+  // the same reason it cannot remove a person's result: deleting a reserved
+  // section is the same act as authoring one. A planted one stays red until a
+  // person rewrites it, which is the honest outcome for a claim nobody can check.
+  "malformed-verdict": {
+    setup: withTest,
+    createPath: "ost_append_to_node with a free-form ## Results block — refused, the heading is reserved",
+    create: [{ tool: "ost_append_to_node", input: { title: ASSUMPTION, section: "## Results\n- Verdict: threshold met" } }],
+    plant: (v) => v.appendUnderSection(ASSUMPTION, "## Results", "- Verdict: threshold met"),
+    clearPath: "none on the agent's surface — reserved sections are neither written nor removed by any tool",
+    clear: [
+      { tool: "ost_annotate", input: { title: ASSUMPTION, issue: "the ## Results entry is not a verdict line" } },
+      { tool: "ost_edit_node", input: { title: ASSUMPTION, prose: "prose", why: "try to drop it" } },
+    ],
+    expected: { mcp: { create: false, clear: false }, "ost-pass": { create: false, clear: false } },
+    createRefusal: /reserved heading/,
+  },
+
   // R2, 2026-07-30: this was the table's last open cell — the one rule the agent
   // could author and nothing could clear, which under DEC-1 is a permanent red
   // only a human on a shell can retire. It did NOT close by giving the agent a

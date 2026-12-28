@@ -5,6 +5,7 @@
  * Solution Tree must satisfy all of them, always. Violations are hard failures.
  * This is the floor beneath the (non-deterministic) faithfulness judge.
  */
+import { promotionRecorded, readVerdicts } from "../ost/verdicts.js";
 import { BELIEVABILITY_LADDER } from "../knowledge/believability.js";
 import { byTitle } from "../processes/tree.js";
 import { laneConflicts } from "../ost/lanes.js";
@@ -265,6 +266,39 @@ export function checkInvariants(tree: OstNode[], quarantined: readonly Quarantin
   for (const n of tree) {
     if (n.tags.includes("unvalidated") && n.status === "validated") {
       v.push({ rule: "no-self-validation", node: n.title, detail: "carries the 'unvalidated' tag but status is 'validated' — contradiction" });
+    }
+  }
+
+  // `validated` is a person's promotion, and `ost-agent promote` writes it into
+  // `## History`. A `status: validated` with no such line is a hand edit — a cold
+  // agent with no plugin did exactly that on 2026-12-28, and `no-self-validation`
+  // missed it because the example nodes it copied carried no #unvalidated tag.
+  // The Outcome is exempt: it is validated by mandate, not by evidence.
+  for (const n of tree) {
+    if (n.layer !== "Outcome" && n.status === "validated" && !promotionRecorded(n)) {
+      v.push({
+        rule: "validated-without-promotion",
+        node: n.title,
+        detail:
+          "status is 'validated' but no promotion is on the record — only `ost-agent promote` grants it, and it writes " +
+          "`→ validated (promoted by …)` into ## History. Until then it does not count as a result.",
+      });
+    }
+  }
+
+  // a verdict section holds verdicts. An entry under `## Results` or
+  // `## Judgements` that is not in the verdict shape — `- DATE **verdict** (ran by
+  // WHO) — note` — counts for nothing, and saying so by name is what stops a
+  // hand-written "threshold met" from reading as a recorded result.
+  for (const n of tree) {
+    for (const m of readVerdicts(n).malformed) {
+      v.push({
+        rule: "malformed-verdict",
+        node: n.title,
+        detail:
+          `"${m.slice(0, 120)}" is not a verdict line, so it counts for nothing — a person records one with ` +
+          "`ost-agent result`, the agent with `ost_judge_test`, as `- YYYY-MM-DD **supported|refuted|inconclusive** (ran by WHO) — note`.",
+      });
     }
   }
 

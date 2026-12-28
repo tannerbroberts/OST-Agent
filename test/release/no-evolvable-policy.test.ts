@@ -312,8 +312,21 @@ describe("the unattended surface writes no policy into the vault", () => {
       },
     },
     { name: "ost_flag_humans_required", arguments: { test: "Streaks lift day-7 return", why: 'names an outside person: "interview"' } },
+    {
+      name: "ost_judge_test",
+      arguments: {
+        test: "Streaks lift day-7 return",
+        verdict: "supported",
+        reasoning: "day-7 return rose from 21% to 28%, past the 25% bar",
+        weighed: ["Streaks lift day-7 return"],
+        uncovered: "whether it holds past day 7",
+      },
+    },
     { name: "ost_annotate", arguments: { title: "Daily streak", issue: "duplicate of nothing yet" } },
     { name: "ost_rank_source", arguments: { kind: "web", id: "example.com", direction: "corroborated", reason: "corroborated by [[Streaks lift day-7 return]]" } },
+    // After the rank, on purpose: adding evidence REOPENS the test's verdicts, and
+    // the result the rank cites must still be current when the rank reads it.
+    { name: "ost_add_evidence", arguments: { title: "Streaks lift day-7 return", evidence: "a second cohort's numbers", why: "replicates the first" } },
     // The three mutations, exercised because "the surface writes no policy" has
     // to hold for the tools that can REMOVE things too — a merge deletes a file
     // and rewrites every node that pointed at it, which is the widest write on

@@ -31321,7 +31321,12 @@ var DiscoverySchema = external_exports.object({
 }).nullish();
 var EvidenceSchema = external_exports.object({
   ageOutDays: external_exports.number().int().positive().nullish(),
-  staleAfterDays: external_exports.number().int().positive().nullish()
+  staleAfterDays: external_exports.number().int().positive().nullish(),
+  // May the agent's reasoned verdicts (`ost_judge_test`) open the build gate
+  // on their own? Off unless the operator says so: the default keeps "no
+  // single agent call flips a gate" true. Judgements count toward coverage
+  // and `done` either way.
+  agentJudgementsClearGate: external_exports.boolean().nullish()
 }).nullish();
 var SurfaceProfileSchema = external_exports.object({
   tools: external_exports.array(external_exports.string()).default([]),
@@ -31424,6 +31429,12 @@ outcomeTitle: ${JSON.stringify(outcomeTitle)}   # stable label for the root node
 #   signal: "weekly active teams that ran a pass"
 #   met: "25 or more, four weeks running"
 #   source: "the usage dashboard"
+
+# The agent can record its own reasoned verdict on a test (\`ost_judge_test\`), labelled as
+# the agent's; a person's result always outranks it. Judgements count toward coverage
+# and \`done\` either way. Uncomment to also let them open the build gate:
+# evidence:
+#   agentJudgementsClearGate: true
 
 # No model is named here, and none is needed: OST-Agent never calls one. The
 # Claude Code session you are talking to supplies all the reasoning; everything
@@ -33997,6 +34008,7 @@ function serialize(node2) {
   if (node2.threshold) data.threshold = node2.threshold;
   if (node2.instrument) data.instrument = node2.instrument;
   if (node2.sight) data.sight = node2.sight;
+  if (node2.evidenceVersion && node2.evidenceVersion > 0) data.evidenceVersion = node2.evidenceVersion;
   if (node2.prerequisites && node2.prerequisites.length > 0) data.prerequisites = [...node2.prerequisites];
   if (node2.killIf) data.killIf = node2.killIf;
   if (node2.killBy) data.killBy = node2.killBy;
@@ -34062,6 +34074,9 @@ function deserialize(title, markdown) {
   if (typeof data.threshold === "string") node2.threshold = data.threshold;
   if (typeof data.instrument === "string") node2.instrument = data.instrument;
   if (isRepoSight(data.sight)) node2.sight = data.sight;
+  if (typeof data.evidenceVersion === "number" && Number.isInteger(data.evidenceVersion) && data.evidenceVersion > 0) {
+    node2.evidenceVersion = data.evidenceVersion;
+  }
   const prerequisites = readTitleList(data.prerequisites);
   if (prerequisites.length > 0) node2.prerequisites = prerequisites;
   if (typeof data.killIf === "string") node2.killIf = data.killIf;
@@ -34126,13 +34141,15 @@ var INSTRUMENT_LOG_HEADING = "## Instrument Log";
 var RETRACTION_HEADING = "## Retraction";
 var OUTCOME_SIGNAL_HEADING = "## Outcome Signal";
 var HISTORY_HEADING = "## History";
+var JUDGEMENTS_HEADING = "## Judgements";
 var RESERVED_HEADINGS = Object.freeze([
   RESULTS_HEADING,
   UNCOVERED_HEADING,
   INSTRUMENT_LOG_HEADING,
   RETRACTION_HEADING,
   HISTORY_HEADING,
-  OUTCOME_SIGNAL_HEADING
+  OUTCOME_SIGNAL_HEADING,
+  JUDGEMENTS_HEADING
 ]);
 var VERDICTS = ["supported", "refuted", "inconclusive"];
 function headingName(heading) {
@@ -34164,6 +34181,77 @@ function reservedHeadingIn(content) {
     if (declaresHeading(content, heading)) return heading;
   }
   return null;
+}
+
+// src/ost/verdicts.ts
+var LINE = /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
+var WEIGHED = /\s\[weighed: ([^\]]+)\]$/;
+function parseVerdictLine(entry, source) {
+  const m = LINE.exec(entry.trim());
+  if (!m) return null;
+  const [, on, word, verb, by, version2, rest] = m;
+  if (!VERDICTS.includes(word)) return null;
+  if (verb === "ran" !== (source === "person")) return null;
+  let note = rest.trim();
+  let weighed = [];
+  const w = WEIGHED.exec(note);
+  if (w) {
+    weighed = w[1].split(";").map((s) => s.trim()).filter(Boolean);
+    note = note.slice(0, w.index).trim();
+  }
+  if (!note || !by.trim()) return null;
+  if (source === "agent" && weighed.length === 0) return null;
+  return {
+    source,
+    on,
+    verdict: word,
+    by: by.trim(),
+    note,
+    weighed,
+    ...version2 !== void 0 ? { evidenceVersion: Number(version2) } : {}
+  };
+}
+function formatVerdictLine(v) {
+  const verb = v.source === "person" ? "ran" : "judged";
+  const version2 = v.evidenceVersion !== void 0 ? `, evidence v${v.evidenceVersion}` : "";
+  const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.join("; ")}]` : "";
+  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version2}) \u2014 ${v.note}${weighed}`;
+}
+function readVerdicts(node2) {
+  const body = node2.body ?? "";
+  const entries = [];
+  const malformed = [];
+  for (const [heading, source] of [
+    [RESULTS_HEADING, "person"],
+    [JUDGEMENTS_HEADING, "agent"]
+  ]) {
+    for (const raw of entriesUnder(body, heading)) {
+      const parsed = parseVerdictLine(raw, source);
+      if (parsed) entries.push(parsed);
+      else malformed.push(raw);
+    }
+  }
+  return { entries, malformed };
+}
+function evidenceVersionOf(node2) {
+  return node2.evidenceVersion ?? 0;
+}
+function isCurrent(entry, node2) {
+  return (entry.evidenceVersion ?? 0) >= evidenceVersionOf(node2);
+}
+function currentVerdict(node2) {
+  const current = readVerdicts(node2).entries.filter((e) => isCurrent(e, node2));
+  const person = current.filter((e) => e.source === "person");
+  if (person.length) return person[person.length - 1];
+  const agent = current.filter((e) => e.source === "agent");
+  return agent.length ? agent[agent.length - 1] : null;
+}
+function staleVerdicts(node2) {
+  if (currentVerdict(node2)) return [];
+  return readVerdicts(node2).entries.filter((e) => !isCurrent(e, node2));
+}
+function promotionRecorded(node2) {
+  return entriesUnder(node2.body ?? "", HISTORY_HEADING).some((l) => /→ validated \(promoted by [^)]+\)/.test(l));
 }
 
 // src/processes/tree.ts
@@ -34486,8 +34574,17 @@ function testsUnderSolution(solution, index) {
 
 // src/eval/evidence-debt.ts
 function hasRecordedResult(test) {
-  if (test.status === "validated") return true;
-  return declaresHeading(test.body, RESULTS_HEADING);
+  if (test.status === "validated" && promotionRecorded(test)) return true;
+  return currentVerdict(test)?.source === "person";
+}
+function hasVerdict(test) {
+  return hasRecordedResult(test) || currentVerdict(test) !== null;
+}
+function answeredByJudgementOnly(test) {
+  return !hasRecordedResult(test) && currentVerdict(test)?.source === "agent";
+}
+function needsReconsidering(test) {
+  return !hasRecordedResult(test) && staleVerdicts(test).length > 0;
 }
 function computeEvidenceDebt(tree) {
   const index = byTitle([...tree]);
@@ -34500,7 +34597,9 @@ function computeEvidenceDebt(tree) {
       state,
       testsProposed: tests.length,
       testsRun: run.length,
-      outstanding: tests.filter((t2) => !hasRecordedResult(t2)).map((t2) => t2.title)
+      testsJudged: tests.filter(answeredByJudgementOnly).length,
+      outstanding: tests.filter((t2) => !hasVerdict(t2)).map((t2) => t2.title),
+      toReconsider: tests.filter(needsReconsidering).map((t2) => t2.title)
     };
   });
   return {
@@ -34513,12 +34612,13 @@ function computeEvidenceDebt(tree) {
     }
   };
 }
-function gateSolution(tree, title) {
+function gateSolution(tree, title, opts = {}) {
   const solution = tree.find((n) => n.layer === "Solution" && titlesMatch(n.title, title));
   if (!solution) {
     return { cleared: false, reason: `"${title}" is not in the tree as a Solution \u2014 nothing to gate against` };
   }
   const debt = computeEvidenceDebt(tree).solutions.find((s) => titlesMatch(s.title, title));
+  const reconsider = debt.toReconsider.length ? ` ${debt.toReconsider.length} test(s) have verdicts new evidence overtook and must be reconsidered: ${debt.toReconsider.join("; ")}.` : "";
   if (debt.state === "tested") {
     return { cleared: true, reason: `${debt.testsRun} of ${debt.testsProposed} assumption test(s) recorded a result`, debt };
   }
@@ -34529,9 +34629,26 @@ function gateSolution(tree, title) {
       debt
     };
   }
+  if (debt.testsJudged > 0) {
+    if (opts.agentJudgementsClearGate) {
+      return {
+        cleared: true,
+        reason: `${debt.testsJudged} of ${debt.testsProposed} assumption test(s) judged by the agent from the evidence they weighed (no person's verdict yet; this vault lets judgements clear the gate)`,
+        debt
+      };
+    }
+    return {
+      cleared: false,
+      reason: `"${title}" has ${debt.testsJudged} test(s) answered only by the agent's judgement \u2014 a person confirms one with \`ost-agent result\`, or the operator lets judgements open gates with \`evidence.agentJudgementsClearGate: true\`.` + reconsider,
+      debt
+    };
+  }
+  if (debt.toReconsider.length > 0 && debt.outstanding.length === 0) {
+    return { cleared: false, reason: `"${title}" has no current verdict.${reconsider}`, debt };
+  }
   return {
     cleared: false,
-    reason: `"${title}" has ${debt.testsProposed} proposed assumption test(s), none run: ${debt.outstanding.join("; ")}`,
+    reason: `"${title}" has ${debt.testsProposed} proposed assumption test(s), none run:${reconsider} ${debt.outstanding.join("; ")}`,
     debt
   };
 }
@@ -40988,6 +41105,75 @@ ${section.trim()}`;
     const line = `- ${isoToday()} evidence: ${prev} \u2192 ${evidence}${note ? ` \u2014 ${note}` : ""}`;
     node2.body = appendUnderHeading(node2.body, "## History", line);
     this.writeNodeFile(this.nodePath(title), serialize(node2));
+    if (prev !== evidence) {
+      this.reopenTests(this.testsRestingOn(title), `the evidence rung of "${title}" moved ${prev} \u2192 ${evidence}`);
+    }
+  }
+  /**
+   * The assumption tests whose verdicts rest on this node: the test itself, or
+   * every test beneath an assumption. Anything else answers no test directly.
+   */
+  testsRestingOn(title) {
+    const node2 = this.read(title);
+    if (node2.layer === "AssumptionTest") return [node2.title];
+    if (node2.layer !== "Assumption") return [];
+    return node2.links.filter((t2) => this.has(t2) && this.read(t2).layer === "AssumptionTest");
+  }
+  /**
+   * Force reconsideration: new evidence has landed on these tests, so every
+   * verdict given against what they rested on before is stale until someone
+   * reconsiders it ({@link ./verdicts.ts}).
+   *
+   * This is the update path's half of "verdicts are re-evaluated when the tree
+   * changes". Each test's `evidenceVersion` goes up by one and `## History` says
+   * why; the verdicts themselves are untouched — append-only — and simply stop
+   * counting until a new one is given against the new version. The direction is
+   * restrictive only: reopening can close a gate, never open one.
+   *
+   * Returns the tests whose version moved. A test with no verdict yet moves too,
+   * so a verdict given later names the version it saw.
+   */
+  reopenTests(titles, why) {
+    assertWritableNote(`the reason for reopening`, why);
+    const moved = [];
+    for (const title of new Set(titles)) {
+      const node2 = this.read(title);
+      if (node2.layer !== "AssumptionTest") continue;
+      const prev = node2.evidenceVersion ?? 0;
+      node2.evidenceVersion = prev + 1;
+      const line = `- ${isoToday()} evidence v${prev} \u2192 v${prev + 1} \u2014 verdicts reopened: ${why}`;
+      node2.body = appendUnderHeading(node2.body, "## History", line);
+      this.writeNodeFile(this.nodePath(title), serialize(node2));
+      moved.push(node2.title);
+    }
+    return moved;
+  }
+  /**
+   * Attach a piece of evidence to an assumption or a test, after the fact, and
+   * reopen every verdict it bears on.
+   *
+   * `source` is fixed at creation, so before this a test could never learn of
+   * evidence that arrived later — the inbox note from the tenth interview, the
+   * export from week two — and a verdict given on the first five interviews
+   * stood forever. The evidence is any kind: a record id from the inbox, a URL, a
+   * person's account in a sentence. What it is worth is the reader's judgement;
+   * what this method guarantees is that nobody's earlier verdict silently
+   * outlives it.
+   */
+  addEvidence(title, evidence, why) {
+    assertWritableContent(`evidence on "${title}"`, evidence);
+    assertWritableNote(`the reason evidence was added to "${title}"`, why);
+    const node2 = this.read(title);
+    if (node2.layer !== "Assumption" && node2.layer !== "AssumptionTest") {
+      throw new Error(
+        `"${title}" is a ${node2.layer} \u2014 evidence is added to an Assumption or an AssumptionTest, the nodes a verdict rests on`
+      );
+    }
+    const line = `- ${isoToday()} ${evidence.trim()} \u2014 ${why.trim()}`;
+    node2.body = appendUnderHeading(node2.body, "## Evidence", line);
+    this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node2, "machine")));
+    const reopened = this.reopenTests(this.testsRestingOn(title), `evidence added to "${node2.title}": ${evidence.trim()}`);
+    return { line, reopened };
   }
   /**
    * Classify an assumption test into a lane, recording the call in History.
@@ -41852,9 +42038,11 @@ var OST_RULESET = {
     "Classify each assumption into one of the four risk categories: desirability, viability, feasibility, or usability (also consider potential-harm/ethical assumptions as an additional check).",
     "Keep each test small and fast, with a success threshold pre-committed before running.",
     "Use assumption-test results as comparative evidence to choose among solutions, not as a yes/no verdict on one idea.",
-    "The agent may propose test designs but must never run tests or record test results as evidence; humans run tests with real customers/data.",
+    "The agent may propose test designs but must never run tests or record a person's result; humans run tests with real customers/data, and `ost-agent result` is theirs.",
+    "A test is answered by evidence of any kind \u2014 a command's exit code, interview notes, a survey export, a number someone read off a dashboard. Where the evidence a test needs is in the tree, read it against the test's threshold and record YOUR verdict with `ost_judge_test`: supported, refuted, or inconclusive when it cannot settle it, with your reasoning and every piece of evidence you weighed. It is written under `## Judgements` as the agent's, never as a person's. A person's result on the same test outranks it, and it opens a build gate only where the operator's ost.config.yaml allows (`evidence.agentJudgementsClearGate`). Never judge on evidence you did not read.",
+    "When evidence arrives that bears on an existing assumption or test \u2014 supporting or contradicting it \u2014 attach it with `ost_add_evidence`. That raises the test's evidence version and REOPENS every verdict resting on it, a person's included: a verdict names the version it was given against, and one older than the test's current version stops counting until it is reconsidered. The tests waiting are listed in `ost_next_work`'s `verdictsToReconsider`, which blocks `done`. Reconsider each by reading everything it now rests on and judging again; never restate the old verdict without reading what changed.",
     "Ask of every assumption, before reaching for an interview: could the repository answer this? A feasibility assumption about code \u2014 whether a guard refuses, whether a path resolves, whether an exit code is what the node claims \u2014 is settled by a spec file in minutes and does not need anybody's afternoon. Reaching for a customer study when the answer is on disk spends the scarcest resource in the process on a question that was never about customers.",
-    "Every test must name one of two things: an `instrument` \u2014 a single spec-file command whose exit code answers it \u2014 or the person who is irreducibly the measurement. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
+    "Every test must name one of two things: an `instrument` \u2014 a single spec-file command whose exit code answers it \u2014 or the person who is irreducibly the measurement. Either one covers its solution: coverage is evidence-agnostic, so a goal that has nothing to do with code is covered by tests people answer. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
     "Go back and re-write the tests that were written before this rule. A test with a threshold and no runnable form is not finished work, it is debt, and `ost_set_instrument` is how it gets paid: read the test's own threshold and write the command that would settle it. This is giving an existing question a runnable form, not inventing a new question, so the test keeps its identity and its history.",
     "An instrument must be RED when it is written: it names behaviour that does not exist yet, so the command fails against the repository today and passes only once the solution is real. A command that already passes is a description of the present, not a test \u2014 it cannot fail, so it measures nothing and gives a builder no definition of done. This is the one property that makes an agent-authored test worth anything, because it is a falsifiable prediction rather than a claim.",
     "It must be red ABOUT SOMETHING, and this is the rule that is easiest to satisfy by accident and hardest to satisfy honestly. Naming a spec file nobody has written also makes the command fail \u2014 but for a reason that has nothing to do with the node: change the title, the threshold, the whole question, and a missing file stays exactly as red, while an empty spec would turn it green. A red that every question would produce distinguishes none of them. Such a run is filed as `no-spec` rather than red, it mints no build permit, and the test is not finished until the spec exists and fails on an assertion. Measured on 2026-08-09, 260 of this tree's own 266 recorded reds read 'No test files found' \u2014 the whole stock of evidence that these tests could fail was evidence that their specs were never written.",
@@ -41896,7 +42084,7 @@ var OST_RULESET = {
     "When a session, a PR or a review is closing, offer the human the deposit prompt \u2014 the one question `ost_deposit`'s own description carries \u2014 and store their answer with `ost_deposit` exactly as they gave it: no paraphrase, no summary, no inference. Declining is a normal answer and stores nothing. Ask once at the close, never mid-work, and never more than once per close \u2014 the moment answering feels like paperwork is the moment the channel dies."
   ],
   "agentMustNot": [
-    "Run interviews, experiments, or assumption tests, or record synthetic results as evidence.",
+    "Run interviews, experiments, or assumption tests, or record a result in a person's name. Your own verdicts go through `ost_judge_test`, labelled as yours, and nowhere else.",
     "Write implementation code or build solutions.",
     "Invent, edit, or change the desired outcome (may only flag a mis-formed outcome as a question for humans).",
     "Remove or rewrite a '## Results', '## Uncovered' or '## Instrument Log' section. These record that something happened outside the tree \u2014 a human's finding, a stated limit, an observed exit code \u2014 and every gate reads one. Deleting one revokes a permit a human granted, which is the same act as authoring one. No tool can express it: an edit takes prose only, and a merge carries them across.",
@@ -42123,7 +42311,15 @@ var OST_RULESET = {
     // argument reads `.claude/commands/ost-pass.md`, the tool is still absent
     // from it, and `test/skill/surface-parity.test.ts` pins that absence so this
     // grant cannot drift into the unattended sweep by association.
-    { "name": "ost_flag_humans_required", "grant": true }
+    { "name": "ost_flag_humans_required", "grant": true },
+    // Evidence-agnostic verdicts. Granted to the attended skill because a test
+    // answered by interview notes or a survey export has no command to run, and
+    // without a way to read that evidence and say whether the threshold was met
+    // the tree could only ever wait on a person. The verdict is labelled as the
+    // agent's, a person's outranks it, and the build gate ignores it unless the
+    // operator opts in. Adding evidence reopens every verdict resting on it.
+    { "name": "ost_judge_test", "grant": true },
+    { "name": "ost_add_evidence", "grant": true }
   ]
 };
 
@@ -42985,10 +43181,10 @@ function formatSetupDiagnosis(d) {
 }
 
 // src/mcp/vault-declared.ts
-import path43 from "node:path";
+import path44 from "node:path";
 
 // src/mcp/server.ts
-import path42 from "node:path";
+import path43 from "node:path";
 import { randomUUID } from "node:crypto";
 
 // node_modules/zod/v4/mini/parse.js
@@ -44748,7 +44944,7 @@ init_types();
 
 // src/security/tools.ts
 import fs38 from "node:fs";
-import path39 from "node:path";
+import path40 from "node:path";
 import { createHash as createHash6 } from "node:crypto";
 
 // src/knowledge/reversibility.ts
@@ -46430,7 +46626,7 @@ function countEntriesUnder(body, heading) {
   return entriesUnder(body, heading).length;
 }
 function coverageOf(test) {
-  const results = countEntriesUnder(test.body, RESULTS_HEADING);
+  const results = countEntriesUnder(test.body, RESULTS_HEADING) + countEntriesUnder(test.body, JUDGEMENTS_HEADING);
   const claimed = results > 0 ? results : hasRecordedResult(test) ? 1 : 0;
   const stated = countEntriesUnder(test.body, UNCOVERED_HEADING);
   return { claimed, stated, unbounded: Math.max(0, claimed - stated) };
@@ -47551,6 +47747,24 @@ function checkInvariants(tree, quarantined = []) {
       v.push({ rule: "no-self-validation", node: n.title, detail: "carries the 'unvalidated' tag but status is 'validated' \u2014 contradiction" });
     }
   }
+  for (const n of tree) {
+    if (n.layer !== "Outcome" && n.status === "validated" && !promotionRecorded(n)) {
+      v.push({
+        rule: "validated-without-promotion",
+        node: n.title,
+        detail: "status is 'validated' but no promotion is on the record \u2014 only `ost-agent promote` grants it, and it writes `\u2192 validated (promoted by \u2026)` into ## History. Until then it does not count as a result."
+      });
+    }
+  }
+  for (const n of tree) {
+    for (const m of readVerdicts(n).malformed) {
+      v.push({
+        rule: "malformed-verdict",
+        node: n.title,
+        detail: `"${m.slice(0, 120)}" is not a verdict line, so it counts for nothing \u2014 a person records one with \`ost-agent result\`, the agent with \`ost_judge_test\`, as \`- YYYY-MM-DD **supported|refuted|inconclusive** (ran by WHO) \u2014 note\`.`
+      });
+    }
+  }
   for (const u of unearnedRungs(tree)) {
     v.push({
       rule: "rung-unearned",
@@ -48303,7 +48517,7 @@ function firstNoSpecDay(test, command) {
 function testNamesItsAnswer(test) {
   if (nodeInstrument(test)) return true;
   if (test.lane === CAUTIOUS_LANE) return true;
-  return hasRecordedResult(test);
+  return hasVerdict(test);
 }
 function solutionsMissingInstruments(tree) {
   const index = indexByTitle(tree);
@@ -48743,7 +48957,7 @@ function disposeAssumptionTests(tree) {
   };
   const unmet = unmetPrerequisites(tree);
   for (const t2 of tree) {
-    if (t2.layer !== "AssumptionTest" || hasRecordedResult(t2)) continue;
+    if (t2.layer !== "AssumptionTest" || hasVerdict(t2)) continue;
     const waitingOn = unmet.get(t2.title);
     if (waitingOn && waitingOn.length > 0) {
       work.blockedOnPrerequisite.push({ test: t2.title, waitingOn });
@@ -48772,7 +48986,9 @@ var HYGIENE_LABELS = {
   "single-parent": "two parents",
   "single-backlink": "linked more than once",
   "prerequisite-unknown": "prerequisite names nothing",
-  "prerequisite-cycle": "prerequisite cycle"
+  "prerequisite-cycle": "prerequisite cycle",
+  "validated-without-promotion": "validated with no promotion",
+  "malformed-verdict": "not a verdict line"
 };
 var HYGIENE_ONLY_RULES = [
   "near-duplicate",
@@ -49211,7 +49427,9 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
     )
   };
   const outstandingAsks = capList(allOutstandingAsks, "outstandingAsks", truncated, listLimit);
-  const done = scopedUnmappedEvidence.length === 0 && scopedUnderserved.length === 0 && scopedMissingAssumptions.length === 0 && allSolutionsMissingInstruments.length === 0 && hygiene.total === 0;
+  const allVerdictsToReconsider = tree.filter((t2) => t2.layer === "AssumptionTest" && needsReconsidering(t2)).map((t2) => t2.title);
+  const verdictsToReconsider = capList(allVerdictsToReconsider, "verdictsToReconsider", truncated, listLimit);
+  const done = allVerdictsToReconsider.length === 0 && scopedUnmappedEvidence.length === 0 && scopedUnderserved.length === 0 && scopedMissingAssumptions.length === 0 && allSolutionsMissingInstruments.length === 0 && hygiene.total === 0;
   const parts = [];
   if (scopedUnmappedEvidence.length) parts.push(`${scopedUnmappedEvidence.length} unmapped evidence item(s) \u2192 map into #Opportunity nodes`);
   if (scopedUnderserved.length)
@@ -49222,6 +49440,10 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
   if (allSolutionsMissingInstruments.length)
     parts.push(
       `${allSolutionsMissingInstruments.length} solution(s) whose tests are prose only \u2192 give one test a way to be answered: an \`instrument:\` (one spec file that fails today and passes when the solution is built) when code can settle it, or \`ost_flag_humans_required\` when only people can (an interview, a survey, a smoke test)`
+    );
+  if (allVerdictsToReconsider.length)
+    parts.push(
+      `${allVerdictsToReconsider.length} test(s) whose verdicts new evidence overtook \u2192 reconsider each with \`ost_judge_test\` against all the evidence it now rests on`
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) \u2192 annotate (never delete)`);
   if (scopedOpenUnknowns.length)
@@ -49275,6 +49497,7 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
     emptyDescents,
     solutionsMissingAssumptions,
     solutionsMissingInstruments: solutionsMissingInstrumentsList,
+    verdictsToReconsider,
     solutionsAwaitingObservation: solutionsAwaitingObservationList,
     assumptionWork,
     outstandingAsks,
@@ -49503,6 +49726,16 @@ var ALLOWED_TOOL_NAMES = [
   // and nothing else. There is deliberately no general lane setter here — see
   // ost/lanes.ts `flagHumansRequired`.
   "ost_flag_humans_required",
+  // Evidence-agnostic verdicts (2026-12-28, at the operator's direction: "it
+  // should be evidence agnostic, leveraging LLM reasoning for decisions, able to
+  // reevaluate decisions during updates"). `ost_judge_test` records the agent's
+  // reasoned verdict under its own heading and label — never as a person's
+  // result — and it opens no build gate unless the operator's own config says so
+  // (`evidence.agentJudgementsClearGate`), which keeps P10 true by default.
+  // `ost_add_evidence` is restrictive only: it attaches evidence after the fact
+  // and REOPENS the verdicts resting on it, which can close a gate, never open one.
+  "ost_judge_test",
+  "ost_add_evidence",
   "ost_annotate",
   // The three that walked back append-only, granted together because they answer
   // one failure the old surface could only watch: a tree that may exclusively grow
@@ -50947,8 +51180,8 @@ Thresholds: ${u.tests} assumption test(s)  (fixed ${u.bound}, stated in words ${
   );
   return lines.join("\n");
 }
-function renderGate(tree, solution) {
-  const verdict = gateSolution(tree, solution);
+function renderGate(tree, solution, opts = {}) {
+  const verdict = gateSolution(tree, solution, opts);
   if (verdict.cleared) {
     return { text: `gate: CLEARED \u2014 ${verdict.reason}`, cleared: true };
   }
@@ -51058,6 +51291,137 @@ function renderStatus(ctx, census) {
   return lines.join("\n");
 }
 
+// src/ost/results.ts
+import path39 from "node:path";
+function recordResult(vaultDir, filing) {
+  if (!VERDICTS.includes(filing.verdict)) {
+    throw new Error(`"${filing.verdict}" is not a verdict \u2014 use one of: ${VERDICTS.join(", ")}`);
+  }
+  const by = (filing.by ?? "").trim();
+  if (!by) {
+    throw new Error(
+      "a result needs attribution \u2014 say who ran it. An unattributed result cannot be told apart from a fabricated one."
+    );
+  }
+  const note = (filing.note ?? "").trim();
+  if (!note) throw new Error("a result needs a note \u2014 what happened when the test was run");
+  const uncovered = (filing.uncovered ?? "").trim();
+  if (!uncovered) {
+    throw new Error(
+      "a result needs a statement of what it does NOT cover \u2014 the part of the threshold this run left untested. A result with no stated limit gets read as answering the whole question."
+    );
+  }
+  const dir = path39.resolve(vaultDir);
+  const vault = new Vault(dir);
+  const node2 = vault.read(filing.test);
+  if (node2.layer !== "AssumptionTest") {
+    throw new Error(`"${filing.test}" is a ${node2.layer} \u2014 results are recorded on an AssumptionTest`);
+  }
+  const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  if (filing.evidence) {
+    if (!isRung(filing.evidence)) throw new Error(`"${filing.evidence}" is not on the believability ladder`);
+    vault.setEvidence(filing.test, filing.evidence, `result recorded by ${by}`);
+  }
+  const version2 = vault.read(filing.test).evidenceVersion ?? 0;
+  const line = `- ${formatVerdictLine({
+    source: "person",
+    on,
+    verdict: filing.verdict,
+    by,
+    note,
+    ...version2 > 0 ? { evidenceVersion: version2 } : {}
+  })}`;
+  vault.appendUnderSection(filing.test, RESULTS_HEADING, line, "human");
+  vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (${filing.verdict}) \u2014 ${uncovered}`, "human");
+  return line;
+}
+function recordJudgement(vaultDir, filing) {
+  if (!VERDICTS.includes(filing.verdict)) {
+    throw new Error(`"${filing.verdict}" is not a verdict \u2014 use one of: ${VERDICTS.join(", ")}`);
+  }
+  const by = (filing.by ?? "").trim();
+  if (!/^agent(:[^\s()]+)?$/i.test(by)) {
+    throw new Error(`a judgement is the agent's, and says so: "by" must be "agent" or "agent:<surface>", not "${by}"`);
+  }
+  const reasoning = (filing.reasoning ?? "").trim().replace(/\s+/g, " ");
+  if (!reasoning) throw new Error("a judgement needs its reasoning \u2014 why the evidence does or does not meet the threshold");
+  const weighed = (filing.weighed ?? []).map((w) => w.trim().replace(/[;\[\]]/g, ",")).filter(Boolean);
+  if (weighed.length === 0) {
+    throw new Error(
+      "a judgement needs the evidence it weighed \u2014 name at least one record, node or source. A verdict that cites nothing cannot be checked, and cannot be told apart from a guess."
+    );
+  }
+  const uncovered = (filing.uncovered ?? "").trim();
+  if (!uncovered) {
+    throw new Error(
+      "a judgement needs a statement of what it does NOT settle \u2014 the part of the threshold the evidence leaves open."
+    );
+  }
+  const vault = new Vault(path39.resolve(vaultDir));
+  const node2 = vault.read(filing.test);
+  if (node2.layer !== "AssumptionTest") {
+    throw new Error(`"${filing.test}" is a ${node2.layer} \u2014 a verdict answers an AssumptionTest`);
+  }
+  const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const version2 = node2.evidenceVersion ?? 0;
+  const line = `- ${formatVerdictLine({
+    source: "agent",
+    on,
+    verdict: filing.verdict,
+    by,
+    note: reasoning,
+    weighed,
+    ...version2 > 0 ? { evidenceVersion: version2 } : {}
+  })}`;
+  vault.appendUnderSection(filing.test, JUDGEMENTS_HEADING, line, "machine");
+  vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (judged ${filing.verdict}) \u2014 ${uncovered}`, "machine");
+  return line;
+}
+function promoteNode(vaultDir, filing) {
+  const by = (filing.by ?? "").trim();
+  if (!by) {
+    throw new Error(
+      "a promotion needs attribution \u2014 say who promoted it. An unattributed promotion cannot be told apart from a fabricated one."
+    );
+  }
+  const why = (filing.why ?? "").trim();
+  if (!why) {
+    throw new Error("a promotion needs a reason \u2014 what evidence earned it. 'validated' with no stated basis is a byline.");
+  }
+  const vault = new Vault(path39.resolve(vaultDir));
+  return vault.promoteToValidated(filing.node, by, why);
+}
+function retractNode(vaultDir, filing) {
+  const by = (filing.by ?? "").trim();
+  if (!by) {
+    throw new Error(
+      "a retraction needs attribution \u2014 say who retracted it. An unattributed retraction cannot be told apart from a fabricated one."
+    );
+  }
+  const why = (filing.why ?? "").trim();
+  if (!why) {
+    throw new Error(
+      "a retraction needs a reason \u2014 why this node is coming out of the live tree. It is the only thing a reader who finds the file later will have."
+    );
+  }
+  const vault = new Vault(path39.resolve(vaultDir));
+  const node2 = vault.read(filing.node);
+  if (node2.layer === "Outcome") {
+    throw new Error(
+      `refusing to retract the Outcome node "${filing.node}" \u2014 every command reads the tree through its root, so a vault with none does not report a smaller tree, it reports a broken one. Retract what hangs beneath it.`
+    );
+  }
+  if (isRetractedNode(node2)) {
+    throw new Error(
+      `"${filing.node}" is already retracted (${retractionReason(node2)}). Nothing to do \u2014 it is in no count, scan or gate.`
+    );
+  }
+  const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const line = `- ${on} **retracted** (by ${by}) \u2014 ${why}`;
+  vault.appendUnderSection(filing.node, RETRACTION_HEADING, line, "human");
+  return line;
+}
+
 // src/eval/corroboration.ts
 function namedNodes(text2) {
   const out = [];
@@ -51096,7 +51460,7 @@ function checkCorroboration(tree, input) {
 var AGENT_SETTABLE_STATUSES = ["unvalidated", "in-discovery", "shipped", "deferred"];
 var VALIDATED_REFUSAL = `"validated" is not a status the agent can set \u2014 a node that clears its own evidence gate by declaring itself cleared is the forgery this surface exists to prevent. Promotion is a human's call, made on the CLI: ost-agent promote "<title>" --by "<who>" --why "<the evidence>". Use "in-discovery" while a test is running, or "deferred" to record abandonment.`;
 function unresolvedSpecRefusal(repos, target) {
-  const checked = repos.map((r2) => path39.basename(r2)).join(", ");
+  const checked = repos.map((r2) => path40.basename(r2)).join(", ");
   return `\`${target}\` does not exist in the configured product repo${repos.length === 1 ? "" : "s"} (${checked}), so its red would say a file is missing rather than that any behaviour is \u2014 every question written on that filename is equally red, and an empty spec would turn it green. Two ways out, and either is a real fix: name a spec that exists and whose assertions go red for this behaviour, or pre-commit a fixed bar in the test's \`threshold\` \u2014 a bound threshold still hands the builder a definition of done, so it may name a spec that is yet to be written.`;
 }
 function redNowRefusal(ctx, title, parsed, waiveNoSpec) {
@@ -51747,6 +52111,66 @@ ${instruction}`;
       }
     }),
     tool({
+      name: "ost_judge_test",
+      reversibility: "reversible",
+      description: "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on \u2014 any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. Read the test's threshold, read the evidence, and say whether the threshold is met: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again \u2014 so judge on what is in front of you, and prefer `inconclusive` to a guess.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          test: { type: "string", description: "Title of the AssumptionTest you are judging." },
+          verdict: { type: "string", enum: [...VERDICTS], description: "Whether the evidence meets the test's threshold." },
+          reasoning: {
+            type: "string",
+            description: "Why, in a few sentences: what the threshold asks, what the evidence shows, and how one meets or misses the other."
+          },
+          weighed: {
+            type: "array",
+            items: { type: "string" },
+            description: "Every piece of evidence you weighed: evidence record ids (e.g. INBOX:2026-12-20-interviews.md), node titles, or named sources. At least one."
+          },
+          uncovered: { type: "string", description: "What this evidence does NOT settle \u2014 the part of the threshold left open." }
+        },
+        required: ["test", "verdict", "reasoning", "weighed", "uncovered"]
+      },
+      run: async (input) => {
+        const line = recordJudgement(dir, {
+          test: input.test,
+          verdict: input.verdict,
+          reasoning: input.reasoning,
+          weighed: input.weighed,
+          uncovered: input.uncovered,
+          by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`
+        });
+        return `judged "${input.test}": ${line}
+A person's result on this test, if one is recorded, outranks this judgement.`;
+      }
+    }),
+    tool({
+      name: "ost_add_evidence",
+      reversibility: "reversible",
+      description: "Attach a piece of evidence to an Assumption or an AssumptionTest after it was created \u2014 the inbox note from a later interview, a survey export, a URL, a person's account in a sentence \u2014 and REOPEN every verdict resting on it. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          title: { type: "string", description: "Title of the Assumption or AssumptionTest the evidence bears on." },
+          evidence: {
+            type: "string",
+            description: "The evidence, one line: a record id (e.g. INBOX:2026-12-20-interviews.md), a URL, or a short account of what was observed and by whom."
+          },
+          why: { type: "string", description: "How it bears on the assumption \u2014 what it supports or contradicts." }
+        },
+        required: ["title", "evidence", "why"]
+      },
+      run: async (input) => {
+        const { line, reopened } = ctx.vault.addEvidence(input.title, input.evidence, input.why);
+        const tail2 = reopened.length ? `Reopened ${reopened.length} test(s) for reconsideration: ${reopened.join("; ")}.` : "No test rests on this node yet, so nothing was reopened.";
+        return `added evidence to "${input.title}": ${line}
+${tail2}`;
+      }
+    }),
+    tool({
       name: "ost_set_evidence",
       reversibility: "reversible",
       description: "Declare which rung of the believability ladder a node rests on, recording the change in its History. Use the WEAKEST rung that honestly covers the node's sources; 'assertion' is the floor. Use this to label nodes created before the ladder existed. The two measurement rungs are capped by what the node points at and the call is REFUSED above that ceiling: 'money' needs a recorded result on this node or on a test linked beneath it, and 'observed' needs one of those or provenance that is itself a recording (source: TRANSCRIPT:\u2026). The rest of the ladder is capped by what the node's SOURCE has earned as an actor: a report is ranked by the channel it arrived on, so a node citing a stored record cannot go above that channel's standing however the note describes itself. Demotion is never gated, so declaring a weaker rung always works.",
@@ -52085,7 +52509,7 @@ ${instruction}`;
         },
         required: ["solution"]
       },
-      run: async (input) => renderGate(vault.readTree(), input.solution).text
+      run: async (input) => renderGate(vault.readTree(), input.solution, { agentJudgementsClearGate: ctx.agentJudgementsClearGate === true }).text
     }),
     tool({
       name: "ost_ingest_inbox",
@@ -52175,7 +52599,7 @@ ${instruction}`;
       },
       run: async (input) => {
         const written = fileDeposit(dir, { answer: input.answer, from: input.from, closing: input.closing });
-        return `deposit stored verbatim at ${path39.basename(written)} \u2014 it will enter the tree at the assertion floor on the next ost_ingest_inbox`;
+        return `deposit stored verbatim at ${path40.basename(written)} \u2014 it will enter the tree at the assertion floor on the next ost_ingest_inbox`;
       }
     }),
     tool({
@@ -52555,10 +52979,10 @@ function renderDischarges(discharges) {
 // src/loop/lock.ts
 import fs39 from "node:fs";
 import os3 from "node:os";
-import path40 from "node:path";
+import path41 from "node:path";
 function firingLockPath(vaultDir) {
   const state = loopStateDir(vaultDir);
-  return state === null ? null : path40.join(state, "firing.lock");
+  return state === null ? null : path41.join(state, "firing.lock");
 }
 function readFiringLock(vaultDir) {
   const p2 = firingLockPath(vaultDir);
@@ -52621,7 +53045,7 @@ function staleAfterFor(heartbeatEveryMs) {
 }
 var tmpCounter = 0;
 function linkInPlace(stateDir2, lockFile, record2) {
-  const tmp = path40.join(stateDir2, `.firing.lock.${record2.pid}.${tmpCounter++}`);
+  const tmp = path41.join(stateDir2, `.firing.lock.${record2.pid}.${tmpCounter++}`);
   fs39.writeFileSync(tmp, JSON.stringify(record2) + "\n");
   try {
     fs39.linkSync(tmp, lockFile);
@@ -52635,7 +53059,7 @@ function linkInPlace(stateDir2, lockFile, record2) {
 }
 function acquireFiringLock(vaultDir, opts) {
   const stateDir2 = requireLoopStateDir(vaultDir);
-  const lockFile = path40.join(stateDir2, "firing.lock");
+  const lockFile = path41.join(stateDir2, "firing.lock");
   const now = opts.now ?? Date.now();
   const record2 = {
     pid: opts.pid ?? process.pid,
@@ -52684,11 +53108,11 @@ function breakFiringLockIfUnchanged(vaultDir, judged, now) {
 function touchFiringLock(vaultDir, now = Date.now()) {
   const dir = loopStateDir(vaultDir);
   if (dir === null) return false;
-  const lockFile = path40.join(dir, "firing.lock");
+  const lockFile = path41.join(dir, "firing.lock");
   const held2 = readFiringLock(vaultDir);
   if (held2 === null) return false;
   const next = { ...held2, heartbeatAt: new Date(now).toISOString() };
-  const tmp = path40.join(dir, `.firing.lock.${process.pid}.${tmpCounter++}`);
+  const tmp = path41.join(dir, `.firing.lock.${process.pid}.${tmpCounter++}`);
   try {
     fs39.writeFileSync(tmp, JSON.stringify(next) + "\n");
     fs39.renameSync(tmp, lockFile);
@@ -52700,11 +53124,11 @@ function touchFiringLock(vaultDir, now = Date.now()) {
 }
 function stampFiringLock(vaultDir, record2, runId) {
   const stateDir2 = requireLoopStateDir(vaultDir);
-  const lockFile = path40.join(stateDir2, "firing.lock");
+  const lockFile = path41.join(stateDir2, "firing.lock");
   const onDisk = readFiringLock(vaultDir);
   const base = onDisk !== null && onDisk.acquiredAt === record2.acquiredAt && onDisk.pid === record2.pid ? onDisk : record2;
   const next = { ...base, runId };
-  const tmp = path40.join(stateDir2, `.firing.lock.${record2.pid}.${tmpCounter++}`);
+  const tmp = path41.join(stateDir2, `.firing.lock.${record2.pid}.${tmpCounter++}`);
   fs39.writeFileSync(tmp, JSON.stringify(next) + "\n");
   fs39.renameSync(tmp, lockFile);
   return next;
@@ -52812,7 +53236,7 @@ function enqueueCommit(dir, message) {
 
 // src/mcp/bootstrap.ts
 import fs40 from "node:fs";
-import path41 from "node:path";
+import path42 from "node:path";
 
 // src/mcp/setup.ts
 var ASK_HUMAN_RULE = "Ask the human what outcome this tree should steer toward \u2014 a product outcome, in their words. NEVER invent or assume the outcome yourself: the outcome is human-set, always.";
@@ -52842,7 +53266,7 @@ function configProblemGuidance(dir, cause) {
 // src/mcp/bootstrap.ts
 function vaultReadiness(ctx) {
   const vault = ctx.dir;
-  if (!fs40.existsSync(path41.join(vault, ".git")) || !fs40.existsSync(configPath(vault))) {
+  if (!fs40.existsSync(path42.join(vault, ".git")) || !fs40.existsSync(configPath(vault))) {
     const nextStep = initCommand(vault);
     return {
       ready: false,
@@ -52886,6 +53310,8 @@ var MCP_TOOL_NAMES = [
   "ost_set_evidence",
   "ost_set_instrument",
   "ost_flag_humans_required",
+  "ost_judge_test",
+  "ost_add_evidence",
   "ost_annotate",
   "ost_detach_nodes",
   "ost_edit_node",
@@ -52914,6 +53340,7 @@ function ostToolOptions(ctx, surface) {
     discoveryTarget: ctx.config.discovery?.target ?? void 0,
     ageOutDays: ctx.config.evidence?.ageOutDays ?? void 0,
     staleAfterDays: ctx.config.evidence?.staleAfterDays ?? void 0,
+    agentJudgementsClearGate: ctx.config.evidence?.agentJudgementsClearGate === true,
     surface,
     web: ctx.web,
     productRepos: ctx.productRepos,
@@ -52950,6 +53377,8 @@ var PRIMARY_NODE_KEY = {
   ost_set_status: "title",
   ost_set_instrument: "test",
   ost_flag_humans_required: "test",
+  ost_judge_test: "test",
+  ost_add_evidence: "title",
   ost_set_evidence: "title",
   ost_annotate: "title",
   ost_edit_node: "title",
@@ -53033,7 +53462,7 @@ function newServer() {
   return new Server({ name: "ost-agent", version: VERSION }, { capabilities: { tools: {} } });
 }
 function createLazyOstMcpServer(vaultDir) {
-  const dir = path42.resolve(vaultDir);
+  const dir = path43.resolve(vaultDir);
   const session = mintSessionId();
   const ledger = createDischargeLedger();
   let live;
@@ -53097,14 +53526,14 @@ function loadVaultDeclaredTools(vaultDir) {
 }
 function describeVaultDeclaredLoad(load) {
   if (load.ok) {
-    return `${VAULT_DECLARATION_FILENAME} in ${path43.dirname(load.file)} declares this vault's tools (${load.toolNames?.length} of them), bound to ${load.vault}`;
+    return `${VAULT_DECLARATION_FILENAME} in ${path44.dirname(load.file)} declares this vault's tools (${load.toolNames?.length} of them), bound to ${load.vault}`;
   }
   return load.problem ?? `${load.file} declares no usable tool server`;
 }
 
 // src/runner/init.ts
 import fs41 from "node:fs";
-import path44 from "node:path";
+import path45 from "node:path";
 
 // node_modules/jsonc-parser/lib/esm/impl/scanner.js
 function createScanner(text2, ignoreTrivia = false) {
@@ -54523,7 +54952,7 @@ function traceHasInit(abs) {
   return fs41.readFileSync(file, "utf8").split("\n").some((line) => line.includes(`"tool":"${INIT_TRACE_TOOL}"`));
 }
 function defaultInboxPath(vaultDir) {
-  const base = path44.basename(path44.resolve(vaultDir)) || "ost-vault";
+  const base = path45.basename(path45.resolve(vaultDir)) || "ost-vault";
   return `../${base}.inbox`;
 }
 function writeToolDeclaration(abs) {
@@ -54555,7 +54984,7 @@ function writeToolEnablingConfig(abs) {
   if (!merged.ok) {
     return { status: "skipped", reason: `${canonical3} could not be safely merged into: ${merged.reason}` };
   }
-  fs41.mkdirSync(path44.dirname(canonical3), { recursive: true });
+  fs41.mkdirSync(path45.dirname(canonical3), { recursive: true });
   fs41.writeFileSync(canonical3, merged.content, "utf8");
   const after = diagnoseSetup(abs);
   if (!after.ok) {
@@ -54567,7 +54996,7 @@ function writeToolEnablingConfig(abs) {
   return { status: "enabled", file: canonical3 };
 }
 function appendGitignore(abs, line) {
-  const file = path44.join(abs, ".gitignore");
+  const file = path45.join(abs, ".gitignore");
   const existing = fs41.existsSync(file) ? fs41.readFileSync(file, "utf8") : "";
   if (existing.split("\n").some((l) => l.trim() === line)) return void 0;
   const prefix = existing === "" || existing.endsWith("\n") ? "" : "\n";
@@ -54581,19 +55010,19 @@ ${line}
   return line;
 }
 async function initVault(dir, outcome, outcomeTitle) {
-  const abs = path44.resolve(dir);
+  const abs = path45.resolve(dir);
   fs41.mkdirSync(abs, { recursive: true });
-  const title = outcomeTitle ?? path44.basename(abs);
+  const title = outcomeTitle ?? path45.basename(abs);
   const gitInitialized = await gitInitIfAbsent(abs);
   const cfg = configPath(abs);
   if (!fs41.existsSync(cfg)) {
     fs41.writeFileSync(cfg, defaultConfigYaml(outcome, title, { inboxPath: defaultInboxPath(abs) }), "utf8");
   }
-  fs41.mkdirSync(path44.join(abs, ".ost-agent", "state"), { recursive: true });
-  fs41.mkdirSync(path44.join(abs, ".ost-agent", "evidence"), { recursive: true });
-  fs41.mkdirSync(path44.join(abs, ".ost-agent", "runs"), { recursive: true });
+  fs41.mkdirSync(path45.join(abs, ".ost-agent", "state"), { recursive: true });
+  fs41.mkdirSync(path45.join(abs, ".ost-agent", "evidence"), { recursive: true });
+  fs41.mkdirSync(path45.join(abs, ".ost-agent", "runs"), { recursive: true });
   const ctx = buildPassContext(abs, { skipSources: true });
-  const rootTitle = ctx.config.outcomeTitle ?? path44.basename(abs);
+  const rootTitle = ctx.config.outcomeTitle ?? path45.basename(abs);
   const resolved2 = resolveChannels(abs, ctx.config);
   for (const channel of resolved2.channels) {
     if (channel.enabled) fs41.mkdirSync(channel.dir, { recursive: true });
@@ -54602,7 +55031,7 @@ async function initVault(dir, outcome, outcomeTitle) {
   if (!zero) throw new Error("no channel zero resolved for this vault \u2014 adapters.inbox is the key every vault carries");
   const inboxDir = zero.dir;
   const inboxConfined = zero.confined;
-  const gitignored = zero.confined ? void 0 : appendGitignore(abs, `${path44.relative(abs, zero.dir).split(path44.sep).join("/")}/`);
+  const gitignored = zero.confined ? void 0 : appendGitignore(abs, `${path45.relative(abs, zero.dir).split(path45.sep).join("/")}/`);
   const toolEnabling = writeToolEnablingConfig(abs);
   const toolDeclaration = writeToolDeclaration(abs);
   let outcomeCreated = false;
@@ -54645,15 +55074,15 @@ async function initVault(dir, outcome, outcomeTitle) {
 // src/runner/workspace.ts
 import fs42 from "node:fs";
 import os4 from "node:os";
-import path45 from "node:path";
+import path46 from "node:path";
 function workspacePathFor(runId, baseDir = os4.tmpdir()) {
-  return path45.join(baseDir, `ost-${runId}`);
+  return path46.join(baseDir, `ost-${runId}`);
 }
 function prepareWorkspace(runId, sharedDir, baseDir) {
   const dir = workspacePathFor(runId, baseDir);
   fs42.mkdirSync(dir, { recursive: true });
-  const link = path45.join(dir, "node_modules");
-  const target = path45.join(sharedDir, "node_modules");
+  const link = path46.join(dir, "node_modules");
+  const target = path46.join(sharedDir, "node_modules");
   let existing = null;
   try {
     existing = fs42.lstatSync(link);
@@ -54664,8 +55093,8 @@ function prepareWorkspace(runId, sharedDir, baseDir) {
     return { dir, linked: false, missingShared: false, relinked: false };
   }
   if (existing) {
-    const points = path45.resolve(dir, fs42.readlinkSync(link));
-    if (points === path45.resolve(target) && fs42.existsSync(link)) {
+    const points = path46.resolve(dir, fs42.readlinkSync(link));
+    if (points === path46.resolve(target) && fs42.existsSync(link)) {
       return { dir, linked: false, missingShared: false, relinked: false };
     }
     if (!fs42.existsSync(target)) {
@@ -54684,7 +55113,7 @@ function prepareWorkspace(runId, sharedDir, baseDir) {
 
 // src/runner/workspace-reconcile.ts
 import fs43 from "node:fs";
-import path46 from "node:path";
+import path47 from "node:path";
 var RECONCILE_RULE = {
   /** The bar the assumption beneath this candidate pre-committed. */
   bar: "every state receives a verdict, and no state holding uncommitted or in-progress work is replaceable",
@@ -54815,19 +55244,19 @@ var IN_PROGRESS_MARKERS = [
   ["BISECT_LOG", "bisect"]
 ];
 function git2(dir) {
-  return simpleGit(path46.resolve(dir));
+  return simpleGit(path47.resolve(dir));
 }
 function realish(p2) {
-  const abs = path46.resolve(p2);
+  const abs = path47.resolve(p2);
   const tail2 = [];
   let cur = abs;
   for (; ; ) {
     try {
-      return path46.join(fs43.realpathSync(cur), ...tail2);
+      return path47.join(fs43.realpathSync(cur), ...tail2);
     } catch {
-      const parent = path46.dirname(cur);
+      const parent = path47.dirname(cur);
       if (parent === cur) return abs;
-      tail2.unshift(path46.basename(cur));
+      tail2.unshift(path47.basename(cur));
       cur = parent;
     }
   }
@@ -54836,7 +55265,7 @@ function samePath(a, b2) {
   return realish(a) === realish(b2);
 }
 function gitdirPointer(dir) {
-  const dotGit = path46.join(dir, ".git");
+  const dotGit = path47.join(dir, ".git");
   let stat;
   try {
     stat = fs43.statSync(dotGit);
@@ -54847,10 +55276,10 @@ function gitdirPointer(dir) {
   const text2 = fs43.readFileSync(dotGit, "utf8").trim();
   const m = /^gitdir:\s*(.+)$/m.exec(text2);
   if (!m) return null;
-  return path46.resolve(dir, m[1].trim());
+  return path47.resolve(dir, m[1].trim());
 }
 async function inspectWorkspace(repoDir, dir) {
-  const resolved2 = path46.resolve(dir);
+  const resolved2 = path47.resolve(dir);
   let registrations = [];
   try {
     registrations = parseWorktreeList(await git2(repoDir).raw(["worktree", "list", "--porcelain"]));
@@ -54874,7 +55303,7 @@ async function inspectWorkspace(repoDir, dir) {
     isEmptyDirectory,
     registered: entry !== null,
     primary: entry?.primary ?? false,
-    hasDotGit: isDirectory && fs43.existsSync(path46.join(resolved2, ".git")),
+    hasDotGit: isDirectory && fs43.existsSync(path47.join(resolved2, ".git")),
     gitdirResolves: false,
     operationInProgress: null,
     dirty: false,
@@ -54886,7 +55315,7 @@ async function inspectWorkspace(repoDir, dir) {
   facts.gitdirResolves = gitdir !== null && fs43.existsSync(gitdir);
   if (!facts.gitdirResolves) return facts;
   for (const [file, operation] of IN_PROGRESS_MARKERS) {
-    if (fs43.existsSync(path46.join(gitdir, file))) {
+    if (fs43.existsSync(path47.join(gitdir, file))) {
       facts.operationInProgress = operation;
       break;
     }
@@ -54978,9 +55407,9 @@ function formatReconcileOutcome(outcome) {
 // src/runner/workspace-lease.ts
 import fs44 from "node:fs";
 import os5 from "node:os";
-import path47 from "node:path";
+import path48 from "node:path";
 function workspaceLeasePath(dir) {
-  return `${path47.resolve(dir)}.lease`;
+  return `${path48.resolve(dir)}.lease`;
 }
 function readWorkspaceLease(dir) {
   const p2 = workspaceLeasePath(dir);
@@ -55072,7 +55501,7 @@ function leaseLiveness(held2, opts) {
 var tmpCounter2 = 0;
 var claimCounter = 0;
 function linkInPlace2(leaseFile, record2) {
-  const tmp = path47.join(path47.dirname(leaseFile), `.${path47.basename(leaseFile)}.${record2.pid}.${tmpCounter2++}`);
+  const tmp = path48.join(path48.dirname(leaseFile), `.${path48.basename(leaseFile)}.${record2.pid}.${tmpCounter2++}`);
   fs44.writeFileSync(tmp, JSON.stringify(record2) + "\n");
   try {
     fs44.linkSync(tmp, leaseFile);
@@ -55094,9 +55523,9 @@ function breakLease(leaseFile, now, pid) {
   }
 }
 function acquireWorkspaceLease(dir, opts) {
-  const resolved2 = path47.resolve(dir);
+  const resolved2 = path48.resolve(dir);
   const leaseFile = workspaceLeasePath(resolved2);
-  fs44.mkdirSync(path47.dirname(leaseFile), { recursive: true });
+  fs44.mkdirSync(path48.dirname(leaseFile), { recursive: true });
   const now = opts.now ?? Date.now();
   const host = opts.host ?? os5.hostname();
   const writerPid = opts.pid ?? process.pid;
@@ -55136,7 +55565,7 @@ function touchWorkspaceLease(dir, now = Date.now()) {
   const held2 = readWorkspaceLease(dir);
   if (held2 === null) return false;
   const next = { ...held2, heartbeatAt: new Date(now).toISOString() };
-  const tmp = path47.join(path47.dirname(leaseFile), `.${path47.basename(leaseFile)}.${process.pid}.${tmpCounter2++}`);
+  const tmp = path48.join(path48.dirname(leaseFile), `.${path48.basename(leaseFile)}.${process.pid}.${tmpCounter2++}`);
   try {
     fs44.writeFileSync(tmp, JSON.stringify(next) + "\n");
     fs44.renameSync(tmp, leaseFile);
@@ -55163,7 +55592,7 @@ function formatLeaseOutcome(result) {
 
 // src/runner/symbol-index.ts
 import fs45 from "node:fs";
-import path48 from "node:path";
+import path49 from "node:path";
 function blank(source) {
   const structural = [...source];
   const commentFree = [...source];
@@ -55566,10 +55995,10 @@ function readProjectSources(root) {
   const walk = (dir) => {
     for (const entry of fs45.readdirSync(dir, { withFileTypes: true }).sort((a, b2) => a.name < b2.name ? -1 : 1)) {
       if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "dist") continue;
-      const abs = path48.join(dir, entry.name);
+      const abs = path49.join(dir, entry.name);
       if (entry.isDirectory()) walk(abs);
       else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
-        files.push({ path: path48.relative(root, abs), source: fs45.readFileSync(abs, "utf8") });
+        files.push({ path: path49.relative(root, abs), source: fs45.readFileSync(abs, "utf8") });
       }
     }
   };
@@ -56273,14 +56702,14 @@ ${tail(merge2.output, 10)}`;
 }
 
 // src/release/inherited-tree.ts
-import path49 from "node:path";
+import path50 from "node:path";
 var TYPECHECK = {
   name: "tsc",
   argv: ["npx", "tsc", "--noEmit"]
 };
 var BUILD_CHECK_EXIT = { builds: 0, broken: 1, unknown: 2 };
 async function inheritedHead(repo) {
-  const g = simpleGit(path49.resolve(repo));
+  const g = simpleGit(path50.resolve(repo));
   const raw = await g.raw(["log", "-1", "--format=%H%x1f%s"]).catch(() => null);
   if (raw === null) return null;
   const [sha, subject] = raw.trim().split("");
@@ -56290,7 +56719,7 @@ async function inheritedHead(repo) {
 async function inheritedTreeBuildCheck(repo, run = spawnRunner) {
   const head = await inheritedHead(repo);
   const started = Date.now();
-  const { status, output } = run(TYPECHECK.argv, path49.resolve(repo));
+  const { status, output } = run(TYPECHECK.argv, path50.resolve(repo));
   const seconds = (Date.now() - started) / 1e3;
   const verdict = status === 0 ? "builds" : status === null ? "unknown" : "broken";
   return { verdict, seconds, exitCode: status, excerpt: tail(output), head };
@@ -56316,7 +56745,7 @@ Planning work on this tree means building on a foundation known to be unsound \u
 import { spawn as spawn3 } from "node:child_process";
 import fs47 from "node:fs";
 import os6 from "node:os";
-import path50 from "node:path";
+import path51 from "node:path";
 var PROBE_TIMEOUT_MS = 3e4;
 var TOOLS_LIST_REQUEST = '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n';
 async function observeArtifactSurface(artifactPath) {
@@ -56326,7 +56755,7 @@ async function observeArtifactSurface(artifactPath) {
   );
 }
 async function observeMcpTools(artifactPath) {
-  const vault = fs47.mkdtempSync(path50.join(os6.tmpdir(), "ost-capability-probe-"));
+  const vault = fs47.mkdtempSync(path51.join(os6.tmpdir(), "ost-capability-probe-"));
   try {
     const stdout = await runArtifact(artifactPath, ["mcp", "--vault", vault], TOOLS_LIST_REQUEST);
     const tools = parseToolsList(stdout);
@@ -56382,8 +56811,8 @@ ${help.slice(0, 2e3)}`);
   return commands;
 }
 async function loadRelease(repoRoot) {
-  const manifestPath2 = path50.join(repoRoot, MANIFEST_PATH);
-  const artifactPath = path50.join(repoRoot, ARTIFACT_PATH);
+  const manifestPath2 = path51.join(repoRoot, MANIFEST_PATH);
+  const artifactPath = path51.join(repoRoot, ARTIFACT_PATH);
   if (!fs47.existsSync(manifestPath2)) {
     throw new Error(`no capability manifest at ${MANIFEST_PATH} \u2014 run \`npm run manifest\` and commit it`);
   }
@@ -56391,8 +56820,8 @@ async function loadRelease(repoRoot) {
     throw new Error(`no artefact at ${ARTIFACT_PATH} \u2014 run \`npm run bundle\``);
   }
   const manifest = JSON.parse(fs47.readFileSync(manifestPath2, "utf8"));
-  const pkg = JSON.parse(fs47.readFileSync(path50.join(repoRoot, "package.json"), "utf8"));
-  const keyPath = path50.join(repoRoot, RELEASE_KEY_PATH);
+  const pkg = JSON.parse(fs47.readFileSync(path51.join(repoRoot, "package.json"), "utf8"));
+  const keyPath = path51.join(repoRoot, RELEASE_KEY_PATH);
   return {
     manifest,
     artifact: fs47.readFileSync(artifactPath),
@@ -56402,10 +56831,10 @@ async function loadRelease(repoRoot) {
   };
 }
 function findReleaseRoot(from) {
-  let dir = path50.resolve(from);
+  let dir = path51.resolve(from);
   for (; ; ) {
-    if (fs47.existsSync(path50.join(dir, ARTIFACT_PATH))) return dir;
-    const parent = path50.dirname(dir);
+    if (fs47.existsSync(path51.join(dir, ARTIFACT_PATH))) return dir;
+    const parent = path51.dirname(dir);
     if (parent === dir) throw new Error(`no ${ARTIFACT_PATH} in ${from} or any directory above it`);
     dir = parent;
   }
@@ -56625,9 +57054,9 @@ function renderRollup(rollup) {
 // src/ost/visit.ts
 import crypto from "node:crypto";
 import fs48 from "node:fs";
-import path51 from "node:path";
+import path52 from "node:path";
 function visitsDir(vaultDir) {
-  return path51.join(path51.resolve(vaultDir), ".ost-agent", "visits");
+  return path52.join(path52.resolve(vaultDir), ".ost-agent", "visits");
 }
 var DEFAULT_READER = "default";
 function readerSlug(reader) {
@@ -56666,12 +57095,12 @@ function fingerprintTree(tree) {
   return out;
 }
 function visitPath(vaultDir, reader) {
-  return path51.join(visitsDir(vaultDir), `${readerSlug(reader)}.json`);
+  return path52.join(visitsDir(vaultDir), `${readerSlug(reader)}.json`);
 }
 function recordVisit(vaultDir, reader, tree, at) {
   const snapshot = { reader: readerSlug(reader), at, nodes: fingerprintTree(tree) };
   const p2 = visitPath(vaultDir, reader);
-  fs48.mkdirSync(path51.dirname(p2), { recursive: true });
+  fs48.mkdirSync(path52.dirname(p2), { recursive: true });
   fs48.writeFileSync(p2, `${JSON.stringify(snapshot)}
 `, "utf8");
   return snapshot;
@@ -57448,87 +57877,6 @@ function reflectionBinding(tree, solution) {
   const withResult = testsUnderSolution(node2, byTitle([...tree])).find(hasRecordedResult);
   if (!withResult) return null;
   return { solution: node2.title, test: withResult.title, permit: "result" };
-}
-
-// src/ost/results.ts
-import path52 from "node:path";
-function recordResult(vaultDir, filing) {
-  if (!VERDICTS.includes(filing.verdict)) {
-    throw new Error(`"${filing.verdict}" is not a verdict \u2014 use one of: ${VERDICTS.join(", ")}`);
-  }
-  const by = (filing.by ?? "").trim();
-  if (!by) {
-    throw new Error(
-      "a result needs attribution \u2014 say who ran it. An unattributed result cannot be told apart from a fabricated one."
-    );
-  }
-  const note = (filing.note ?? "").trim();
-  if (!note) throw new Error("a result needs a note \u2014 what happened when the test was run");
-  const uncovered = (filing.uncovered ?? "").trim();
-  if (!uncovered) {
-    throw new Error(
-      "a result needs a statement of what it does NOT cover \u2014 the part of the threshold this run left untested. A result with no stated limit gets read as answering the whole question."
-    );
-  }
-  const dir = path52.resolve(vaultDir);
-  const vault = new Vault(dir);
-  const node2 = vault.read(filing.test);
-  if (node2.layer !== "AssumptionTest") {
-    throw new Error(`"${filing.test}" is a ${node2.layer} \u2014 results are recorded on an AssumptionTest`);
-  }
-  const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const line = `- ${on} **${filing.verdict}** (ran by ${by}) \u2014 ${note}`;
-  vault.appendUnderSection(filing.test, RESULTS_HEADING, line, "human");
-  vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (${filing.verdict}) \u2014 ${uncovered}`, "human");
-  if (filing.evidence) {
-    if (!isRung(filing.evidence)) throw new Error(`"${filing.evidence}" is not on the believability ladder`);
-    vault.setEvidence(filing.test, filing.evidence, `result recorded by ${by}`);
-  }
-  return line;
-}
-function promoteNode(vaultDir, filing) {
-  const by = (filing.by ?? "").trim();
-  if (!by) {
-    throw new Error(
-      "a promotion needs attribution \u2014 say who promoted it. An unattributed promotion cannot be told apart from a fabricated one."
-    );
-  }
-  const why = (filing.why ?? "").trim();
-  if (!why) {
-    throw new Error("a promotion needs a reason \u2014 what evidence earned it. 'validated' with no stated basis is a byline.");
-  }
-  const vault = new Vault(path52.resolve(vaultDir));
-  return vault.promoteToValidated(filing.node, by, why);
-}
-function retractNode(vaultDir, filing) {
-  const by = (filing.by ?? "").trim();
-  if (!by) {
-    throw new Error(
-      "a retraction needs attribution \u2014 say who retracted it. An unattributed retraction cannot be told apart from a fabricated one."
-    );
-  }
-  const why = (filing.why ?? "").trim();
-  if (!why) {
-    throw new Error(
-      "a retraction needs a reason \u2014 why this node is coming out of the live tree. It is the only thing a reader who finds the file later will have."
-    );
-  }
-  const vault = new Vault(path52.resolve(vaultDir));
-  const node2 = vault.read(filing.node);
-  if (node2.layer === "Outcome") {
-    throw new Error(
-      `refusing to retract the Outcome node "${filing.node}" \u2014 every command reads the tree through its root, so a vault with none does not report a smaller tree, it reports a broken one. Retract what hangs beneath it.`
-    );
-  }
-  if (isRetractedNode(node2)) {
-    throw new Error(
-      `"${filing.node}" is already retracted (${retractionReason(node2)}). Nothing to do \u2014 it is in no count, scan or gate.`
-    );
-  }
-  const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const line = `- ${on} **retracted** (by ${by}) \u2014 ${why}`;
-  vault.appendUnderSection(filing.node, RETRACTION_HEADING, line, "human");
-  return line;
 }
 
 // src/ost/refusal-census.ts
@@ -58698,6 +59046,7 @@ var PARTITIONED_LISTS = Object.freeze([
   "underservedOpportunities",
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
+  "verdictsToReconsider",
   "solutionsAwaitingObservation",
   "assumptionWork",
   "outstandingAsks",
@@ -58718,6 +59067,7 @@ var DONE_BLOCKING_LISTS = Object.freeze([
   "underservedOpportunities",
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
+  "verdictsToReconsider",
   "hygieneIssues"
 ]);
 function partitionSweepByActor(work, tree) {
@@ -58771,6 +59121,15 @@ function partitionSweepByActor(work, tree) {
       "unattended",
       "ost_set_instrument",
       "at least one test beneath it can carry a command, so the pass can declare one."
+    );
+  }
+  for (const title of work.verdictsToReconsider) {
+    push(
+      "verdictsToReconsider",
+      title,
+      "unattended",
+      "ost_judge_test",
+      "new evidence reopened its verdicts, and judging again against everything it now rests on is the pass's own work."
     );
   }
   for (const title of work.solutionsAwaitingObservation) {
@@ -64182,6 +64541,8 @@ var NODE_ARGUMENTS = Object.freeze({
   ost_merge_nodes: ["from", "into"],
   ost_set_instrument: ["test"],
   ost_flag_humans_required: ["test"],
+  ost_judge_test: ["test"],
+  ost_add_evidence: ["title"],
   ost_read_tree: ["title"]
 });
 var SCANNED_CONTENT = Object.freeze({
@@ -64190,6 +64551,8 @@ var SCANNED_CONTENT = Object.freeze({
   ost_set_status: ["note"],
   ost_set_instrument: ["why"],
   ost_flag_humans_required: ["why"],
+  ost_judge_test: ["reasoning", "uncovered"],
+  ost_add_evidence: ["evidence", "why"],
   ost_edit_node: ["prose", "why"],
   ost_merge_nodes: ["contribution", "why"]
 });
@@ -66056,6 +66419,12 @@ var STOP_CONDITION = [
     field: "solutionsMissingInstruments",
     action: "declare an `instrument:` \u2014 a command that fails today and passes when the solution is built",
     count: (w) => trueTotal(w, "solutionsMissingInstruments", w.solutionsMissingInstruments.length)
+  },
+  {
+    id: "verdicts-to-reconsider",
+    field: "verdictsToReconsider",
+    action: "reconsider each verdict new evidence overtook, with `ost_judge_test`",
+    count: (w) => trueTotal(w, "verdictsToReconsider", w.verdictsToReconsider.length)
   },
   {
     id: "hygiene-issues",
@@ -71049,6 +71418,8 @@ var SENSE_TOOLS = {
     "ost_set_evidence",
     "ost_set_instrument",
     "ost_flag_humans_required",
+    "ost_judge_test",
+    "ost_add_evidence",
     "ost_annotate",
     "ost_detach_nodes",
     "ost_edit_node",
@@ -73297,7 +73668,9 @@ program2.command("usage-export").description(
 });
 program2.command("gate").description("refuse to build against untested assumptions: exits non-zero unless a solution has a tested assumption").argument("<solution>", "title of the Solution node about to be built").option("--vault <dir>", VAULT_OPTION_HELP).action((solution, opts) => {
   const ctx = buildPassContext(opts.vault);
-  const { text: text2, cleared } = renderGate(ctx.vault.readTree(), solution);
+  const { text: text2, cleared } = renderGate(ctx.vault.readTree(), solution, {
+    agentJudgementsClearGate: ctx.config.evidence?.agentJudgementsClearGate === true
+  });
   if (cleared) {
     console.log(text2);
     return;

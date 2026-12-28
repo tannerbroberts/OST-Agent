@@ -44,7 +44,7 @@ describe("computeEvidenceDebt", () => {
   test("a test that recorded results in its body clears the debt", () => {
     const asm = node("Asm", "AssumptionTest", [], {
       status: "unvalidated",
-      body: "the plan\n\n## Results\n- 2026-07-24 ran it with 5 teams; 4 completed",
+      body: "the plan\n\n## Results\n- 2026-07-24 **supported** (ran by Tanner) — ran it with 5 teams; 4 completed",
     });
 
     const debt = computeEvidenceDebt(tree(["Asm"], [asm]));
@@ -54,7 +54,7 @@ describe("computeEvidenceDebt", () => {
   });
 
   test("a human marking a test validated also counts as a run", () => {
-    const asm = node("Asm", "AssumptionTest", [], { status: "validated" });
+    const asm = node("Asm", "AssumptionTest", [], { status: "validated", body: "x\n\n## History\n- 2026-07-24 status: unvalidated → validated (promoted by Tanner) — it held" });
 
     expect(computeEvidenceDebt(tree(["Asm"], [asm])).solutions[0].state).toBe("tested");
   });
@@ -65,7 +65,7 @@ describe("computeEvidenceDebt", () => {
       node("Opp", "Opportunity", ["A", "B"]),
       node("A", "Solution", []),
       node("B", "Solution", ["Asm"]),
-      node("Asm", "AssumptionTest", [], { status: "validated" }),
+      node("Asm", "AssumptionTest", [], { status: "validated", body: "x\n\n## History\n- 2026-07-24 status: unvalidated → validated (promoted by Tanner) — it held" }),
     ];
 
     const debt = computeEvidenceDebt(t);
@@ -90,7 +90,7 @@ describe("gateSolution", () => {
   });
 
   test("clears a solution once a test has recorded a result", () => {
-    const asm = node("Asm", "AssumptionTest", [], { body: "x\n\n## Results\n- it worked" });
+    const asm = node("Asm", "AssumptionTest", [], { body: "x\n\n## Results\n- 2026-07-24 **supported** (ran by Tanner) — it worked" });
 
     expect(gateSolution(tree(["Asm"], [asm]), "Sol").cleared).toBe(true);
   });
@@ -119,7 +119,7 @@ describe("titles that the vault had to sanitize are still addressable", () => {
       node(OUT, "Outcome", ["Opp"]),
       node("Opp", "Opportunity", [onDisk]),
       node(onDisk, "Solution", ["T"]),
-      node("T", "AssumptionTest", [], { body: "## Results\n- ran it" }),
+      node("T", "AssumptionTest", [], { body: "## Results\n- 2026-07-24 **supported** (ran by Tanner) — ran it" }),
     ];
     const verdict = gateSolution(t, created);
     expect(verdict.reason).not.toMatch(/is not in the tree/);

@@ -1806,7 +1806,9 @@ program
   .option("--vault <dir>", VAULT_OPTION_HELP)
   .action((solution: string, opts: { vault: string }) => {
     const ctx = buildPassContext(opts.vault);
-    const { text, cleared } = renderGate(ctx.vault.readTree(), solution);
+    const { text, cleared } = renderGate(ctx.vault.readTree(), solution, {
+      agentJudgementsClearGate: ctx.config.evidence?.agentJudgementsClearGate === true,
+    });
     if (cleared) {
       console.log(text);
       return;

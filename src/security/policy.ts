@@ -36,6 +36,16 @@ export const ALLOWED_TOOL_NAMES = [
   // and nothing else. There is deliberately no general lane setter here — see
   // ost/lanes.ts `flagHumansRequired`.
   "ost_flag_humans_required",
+  // Evidence-agnostic verdicts (2026-12-28, at the operator's direction: "it
+  // should be evidence agnostic, leveraging LLM reasoning for decisions, able to
+  // reevaluate decisions during updates"). `ost_judge_test` records the agent's
+  // reasoned verdict under its own heading and label — never as a person's
+  // result — and it opens no build gate unless the operator's own config says so
+  // (`evidence.agentJudgementsClearGate`), which keeps P10 true by default.
+  // `ost_add_evidence` is restrictive only: it attaches evidence after the fact
+  // and REOPENS the verdicts resting on it, which can close a gate, never open one.
+  "ost_judge_test",
+  "ost_add_evidence",
   "ost_annotate",
   // The three that walked back append-only, granted together because they answer
   // one failure the old surface could only watch: a tree that may exclusively grow

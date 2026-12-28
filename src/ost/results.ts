@@ -15,7 +15,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Vault } from "./vault.js";
-import { RESULTS_HEADING, RETRACTION_HEADING, UNCOVERED_HEADING, VERDICTS, type Verdict } from "./headings.js";
+import { JUDGEMENTS_HEADING, RESULTS_HEADING, RETRACTION_HEADING, UNCOVERED_HEADING, VERDICTS, type Verdict } from "./headings.js";
+import { formatVerdictLine } from "./verdicts.js";
 import { isRetractedNode, retractionReason } from "./census.js";
 import { isRung, type RungId } from "../knowledge/believability.js";
 
@@ -74,7 +75,22 @@ export function recordResult(vaultDir: string, filing: ResultFiling): string {
   }
 
   const on = filing.on ?? new Date().toISOString().slice(0, 10);
-  const line = `- ${on} **${filing.verdict}** (ran by ${by}) — ${note}`;
+  // The rung moves FIRST. A rung change reopens the test's verdicts
+  // (`Vault.setEvidence`), and this result must be given against the version
+  // that change produced, or it would be stale the moment it was written.
+  if (filing.evidence) {
+    if (!isRung(filing.evidence)) throw new Error(`"${filing.evidence}" is not on the believability ladder`);
+    vault.setEvidence(filing.test, filing.evidence, `result recorded by ${by}`);
+  }
+  const version = vault.read(filing.test).evidenceVersion ?? 0;
+  const line = `- ${formatVerdictLine({
+    source: "person",
+    on,
+    verdict: filing.verdict,
+    by,
+    note,
+    ...(version > 0 ? { evidenceVersion: version } : {}),
+  })}`;
   // grows the file under a single Results section, so earlier runs survive verbatim.
   // The heading travels as `appendUnderSection`'s own argument, which is the position
   // the content guard does not scan — that asymmetry IS this path's exclusivity, so
@@ -87,11 +103,79 @@ export function recordResult(vaultDir: string, filing: ResultFiling): string {
   // One statement per result, in the same order, so a second run cannot ride on
   // the first run's limits — see computeCoverageDebt, which counts the pair.
   vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (${filing.verdict}) — ${uncovered}`, "human");
+  return line;
+}
 
-  if (filing.evidence) {
-    if (!isRung(filing.evidence)) throw new Error(`"${filing.evidence}" is not on the believability ladder`);
-    vault.setEvidence(filing.test, filing.evidence, `result recorded by ${by}`);
+export interface JudgementFiling {
+  /** Title of the AssumptionTest the judgement answers. */
+  test: string;
+  verdict: Verdict;
+  /** Why the evidence does or does not meet the test's threshold, in the agent's words. */
+  reasoning: string;
+  /** What it weighed: evidence ids, node titles, or named sources. At least one. */
+  weighed: readonly string[];
+  /** What the evidence does NOT settle — the part of the threshold left open. */
+  uncovered: string;
+  /** Who judged: always `agent` or `agent:<surface>`, stamped by the surface. */
+  by: string;
+  /** ISO date; defaults to today. */
+  on?: string;
+}
+
+/**
+ * Record the agent's reasoned verdict on a test — evidence-agnostic coverage's
+ * decision step, made by reasoning rather than by a person running anything.
+ *
+ * It is kept apart from a person's result in every way a reader can check: its
+ * own heading (`## Judgements`), its own verb (`judged by agent…`), the evidence
+ * it weighed named on the line, and a statement of what it left open. A person's
+ * verdict on the same test outranks it ({@link ./verdicts.ts}), and it opens the
+ * build gate only where the operator has said so in `ost.config.yaml`.
+ *
+ * It is given against the test's current evidence version, so new evidence
+ * reopens it like any other verdict.
+ */
+export function recordJudgement(vaultDir: string, filing: JudgementFiling): string {
+  if (!VERDICTS.includes(filing.verdict)) {
+    throw new Error(`"${filing.verdict}" is not a verdict — use one of: ${VERDICTS.join(", ")}`);
   }
+  const by = (filing.by ?? "").trim();
+  if (!/^agent(:[^\s()]+)?$/i.test(by)) {
+    throw new Error(`a judgement is the agent's, and says so: "by" must be "agent" or "agent:<surface>", not "${by}"`);
+  }
+  const reasoning = (filing.reasoning ?? "").trim().replace(/\s+/g, " ");
+  if (!reasoning) throw new Error("a judgement needs its reasoning — why the evidence does or does not meet the threshold");
+  const weighed = (filing.weighed ?? []).map((w) => w.trim().replace(/[;\[\]]/g, ",")).filter(Boolean);
+  if (weighed.length === 0) {
+    throw new Error(
+      "a judgement needs the evidence it weighed — name at least one record, node or source. " +
+        "A verdict that cites nothing cannot be checked, and cannot be told apart from a guess.",
+    );
+  }
+  const uncovered = (filing.uncovered ?? "").trim();
+  if (!uncovered) {
+    throw new Error(
+      "a judgement needs a statement of what it does NOT settle — the part of the threshold the evidence leaves open.",
+    );
+  }
+  const vault = new Vault(path.resolve(vaultDir));
+  const node = vault.read(filing.test);
+  if (node.layer !== "AssumptionTest") {
+    throw new Error(`"${filing.test}" is a ${node.layer} — a verdict answers an AssumptionTest`);
+  }
+  const on = filing.on ?? new Date().toISOString().slice(0, 10);
+  const version = node.evidenceVersion ?? 0;
+  const line = `- ${formatVerdictLine({
+    source: "agent",
+    on,
+    verdict: filing.verdict,
+    by,
+    note: reasoning,
+    weighed,
+    ...(version > 0 ? { evidenceVersion: version } : {}),
+  })}`;
+  vault.appendUnderSection(filing.test, JUDGEMENTS_HEADING, line, "machine");
+  vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (judged ${filing.verdict}) — ${uncovered}`, "machine");
   return line;
 }
 

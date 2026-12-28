@@ -165,6 +165,11 @@ const PLANT: Record<string, () => void> = {
     put({ title: "A planted win", layer: "Opportunity", tags: ["unvalidated"], status: "validated" });
     vault.linkNodes(OUTCOME, "A planted win");
   },
+  "validated-without-promotion": () => {
+    put({ title: "A hand-validated need", layer: "Opportunity", status: "validated" });
+    vault.linkNodes(OUTCOME, "A hand-validated need");
+  },
+  "malformed-verdict": () => vault.appendUnderSection(ASSUMPTION, "## Results", "- Verdict: threshold met"),
   "lane-conflict": () => {
     put({ title: "Diff two builds", layer: "AssumptionTest", body: "Compare manifests offline. Lane: compute-only." });
     vault.linkNodes(SOLUTION, "Diff two builds");

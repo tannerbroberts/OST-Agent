@@ -52,6 +52,9 @@ evidence: assertion
 [[A solution]]
 
 An opportunity reachable from the outcome.
+
+## History
+- 2026-07-27 status: unvalidated → validated (promoted by Tanner) — five interviews named it
 `,
   "A solution.md": `---
 type: Solution

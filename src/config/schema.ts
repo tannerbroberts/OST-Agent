@@ -416,6 +416,11 @@ const EvidenceSchema = z
   .object({
     ageOutDays: z.number().int().positive().nullish(),
     staleAfterDays: z.number().int().positive().nullish(),
+    // May the agent's reasoned verdicts (`ost_judge_test`) open the build gate
+    // on their own? Off unless the operator says so: the default keeps "no
+    // single agent call flips a gate" true. Judgements count toward coverage
+    // and `done` either way.
+    agentJudgementsClearGate: z.boolean().nullish(),
   })
   .nullish();
 
@@ -611,6 +616,12 @@ outcomeTitle: ${JSON.stringify(outcomeTitle)}   # stable label for the root node
 #   signal: "weekly active teams that ran a pass"
 #   met: "25 or more, four weeks running"
 #   source: "the usage dashboard"
+
+# The agent can record its own reasoned verdict on a test (\`ost_judge_test\`), labelled as
+# the agent's; a person's result always outranks it. Judgements count toward coverage
+# and \`done\` either way. Uncomment to also let them open the build gate:
+# evidence:
+#   agentJudgementsClearGate: true
 
 # No model is named here, and none is needed: OST-Agent never calls one. The
 # Claude Code session you are talking to supplies all the reasoning; everything

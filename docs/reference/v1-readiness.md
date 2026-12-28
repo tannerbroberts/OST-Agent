@@ -3221,7 +3221,7 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,424 tests across 387 files, verified 2026-12-28: `npx tsc --noEmit`
+> *Today:* **met** — 5,450 tests across 388 files, verified 2026-12-28: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
 > The newest file is `test/eval/spec-first.test.ts` (the build loop's spec-first queue: a
 > solution held up only by an unwritten spec is listed with the one file to write, and a

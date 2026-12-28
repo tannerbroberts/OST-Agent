@@ -149,7 +149,7 @@ function trueTotal(work: NextWork, list: string, shown: number): number {
  *
  * The condition HOLDS — the loop should idle — when every term counts zero.
  *
- * These five are the sweep's own `done` terms, and `stop-condition.test.ts` pins
+ * These six are the sweep's own `done` terms, and `stop-condition.test.ts` pins
  * that they stay so. The two gates answering the same question with different
  * arithmetic is the R4 defect this repository has already paid for once, and
  * there is no third thing to break the tie.
@@ -178,6 +178,12 @@ export const STOP_CONDITION: readonly StopTerm[] = [
     field: "solutionsMissingInstruments",
     action: "declare an `instrument:` — a command that fails today and passes when the solution is built",
     count: (w) => trueTotal(w, "solutionsMissingInstruments", w.solutionsMissingInstruments.length),
+  },
+  {
+    id: "verdicts-to-reconsider",
+    field: "verdictsToReconsider",
+    action: "reconsider each verdict new evidence overtook, with `ost_judge_test`",
+    count: (w) => trueTotal(w, "verdictsToReconsider", w.verdictsToReconsider.length),
   },
   {
     id: "hygiene-issues",

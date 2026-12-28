@@ -13,7 +13,7 @@
  */
 import type { OstNode } from "../ost/node.js";
 import { titlesMatch } from "../ost/sanitize.js";
-import { declaresHeading, RESULTS_HEADING } from "../ost/headings.js";
+import { currentVerdict, promotionRecorded, staleVerdicts } from "../ost/verdicts.js";
 import { byTitle, testsUnderSolution } from "../processes/tree.js";
 
 export type DebtState = "untested" | "proposed" | "tested";
@@ -23,8 +23,12 @@ export interface SolutionDebt {
   state: DebtState;
   testsProposed: number;
   testsRun: number;
-  /** Titles of proposed-but-unrun tests — what to go run. */
+  /** Tests whose current answer is the agent's judgement, with no person's verdict over it. */
+  testsJudged: number;
+  /** Titles of proposed-but-unanswered tests — what to go run. */
   outstanding: string[];
+  /** Titles of tests whose every verdict new evidence has overtaken — what to reconsider. */
+  toReconsider: string[];
 }
 
 export interface EvidenceDebt {
@@ -33,20 +37,47 @@ export interface EvidenceDebt {
 }
 
 /**
- * A test counts as run when it records a result: a `## Results` section in its
- * body, or a human moving it off 'unvalidated' to 'validated'. Anything else is
- * a proposal, however carefully written.
+ * A test counts as run when a PERSON answered it: a current, well-formed verdict
+ * under `## Results` (written by `ost-agent result`), or a promotion to
+ * `validated` that `ost-agent promote` recorded in `## History`.
  *
- * Both halves are now writable only from outside the agent's surface — the
- * heading by the CLI's `recordResult` (B1), the status by `ost-agent promote`
- * (B2) — so this predicate stopped being a thing its own subject could arrange.
- * The heading is matched through `ost/headings.ts` rather than by a literal
- * here, because the guard that refuses it and the reader that honours it
- * disagreeing about what counts as one is the whole failure mode.
+ * Three things that used to count no longer do, each because something that is
+ * not a person's verdict could produce it:
+ *
+ * - **a `## Results` heading with anything under it.** A cold agent with no plugin
+ *   wrote "Verdict: threshold met" by hand and the gate cleared. Only a line in
+ *   the verdict shape counts now ({@link ../ost/verdicts.ts}); others are
+ *   reported as malformed.
+ * - **`status: validated` with no promotion on the record** — a hand edit.
+ * - **a verdict new evidence has overtaken.** It stays on the record and stops
+ *   counting until it is reconsidered (`staleVerdicts`).
+ *
+ * The agent's own judgements are NOT results: see {@link hasVerdict}. This
+ * predicate is what the build gate reads, and a person's verdict is still what
+ * opens it unless the operator says otherwise ({@link gateSolution}).
  */
 export function hasRecordedResult(test: OstNode): boolean {
-  if (test.status === "validated") return true;
-  return declaresHeading(test.body, RESULTS_HEADING);
+  if (test.status === "validated" && promotionRecorded(test)) return true;
+  return currentVerdict(test)?.source === "person";
+}
+
+/**
+ * Does this test have an answer at all — a person's, or the agent's reasoned
+ * judgement? This is what coverage and "tested" counts read: evidence-agnostic,
+ * and honest about who answered.
+ */
+export function hasVerdict(test: OstNode): boolean {
+  return hasRecordedResult(test) || currentVerdict(test) !== null;
+}
+
+/** Is this test's current answer the agent's judgement, with no person's verdict over it? */
+export function answeredByJudgementOnly(test: OstNode): boolean {
+  return !hasRecordedResult(test) && currentVerdict(test)?.source === "agent";
+}
+
+/** Does this test carry verdicts that new evidence overtook, with nothing current in their place? */
+export function needsReconsidering(test: OstNode): boolean {
+  return !hasRecordedResult(test) && staleVerdicts(test).length > 0;
 }
 
 /** Per-solution debt across the whole tree, plus totals. */
@@ -66,7 +97,9 @@ export function computeEvidenceDebt(tree: readonly OstNode[]): EvidenceDebt {
         state,
         testsProposed: tests.length,
         testsRun: run.length,
-        outstanding: tests.filter((t) => !hasRecordedResult(t)).map((t) => t.title),
+        testsJudged: tests.filter(answeredByJudgementOnly).length,
+        outstanding: tests.filter((t) => !hasVerdict(t)).map((t) => t.title),
+        toReconsider: tests.filter(needsReconsidering).map((t) => t.title),
       };
     });
 
@@ -87,11 +120,24 @@ export interface GateVerdict {
   debt?: SolutionDebt;
 }
 
+export interface GateOptions {
+  /**
+   * May the agent's reasoned judgements open the gate? Off by default: one agent
+   * call must never be able to flip a gate on its own authority (P10,
+   * `test/security/no-single-call-flips-a-gate.test.ts`). An operator who wants
+   * the agent's reading of the evidence to decide turns it on in
+   * `ost.config.yaml` (`evidence.agentJudgementsClearGate: true`) — the
+   * permissive direction is a person's call, made once, in their own file.
+   */
+  agentJudgementsClearGate?: boolean;
+}
+
 /**
- * The gate: may work start on this solution? Clears only when some assumption
- * beneath it has recorded a result. Refusals name what to go run.
+ * The gate: may work start on this solution? Clears when some test beneath it
+ * has a person's verdict — or, where the operator allows it, the agent's
+ * judgement. Refusals name what to go run or reconsider.
  */
-export function gateSolution(tree: readonly OstNode[], title: string): GateVerdict {
+export function gateSolution(tree: readonly OstNode[], title: string, opts: GateOptions = {}): GateVerdict {
   // Matched through the sanitizer: the caller names the title they created,
   // the tree carries the title the filesystem allowed.
   const solution = tree.find((n) => n.layer === "Solution" && titlesMatch(n.title, title));
@@ -99,6 +145,9 @@ export function gateSolution(tree: readonly OstNode[], title: string): GateVerdi
     return { cleared: false, reason: `"${title}" is not in the tree as a Solution — nothing to gate against` };
   }
   const debt = computeEvidenceDebt(tree).solutions.find((s) => titlesMatch(s.title, title))!;
+  const reconsider = debt.toReconsider.length
+    ? ` ${debt.toReconsider.length} test(s) have verdicts new evidence overtook and must be reconsidered: ${debt.toReconsider.join("; ")}.`
+    : "";
 
   if (debt.state === "tested") {
     return { cleared: true, reason: `${debt.testsRun} of ${debt.testsProposed} assumption test(s) recorded a result`, debt };
@@ -110,9 +159,31 @@ export function gateSolution(tree: readonly OstNode[], title: string): GateVerdi
       debt,
     };
   }
+  if (debt.testsJudged > 0) {
+    if (opts.agentJudgementsClearGate) {
+      return {
+        cleared: true,
+        reason:
+          `${debt.testsJudged} of ${debt.testsProposed} assumption test(s) judged by the agent from the evidence they weighed ` +
+          `(no person's verdict yet; this vault lets judgements clear the gate)`,
+        debt,
+      };
+    }
+    return {
+      cleared: false,
+      reason:
+        `"${title}" has ${debt.testsJudged} test(s) answered only by the agent's judgement — a person confirms one with ` +
+        `\`ost-agent result\`, or the operator lets judgements open gates with \`evidence.agentJudgementsClearGate: true\`.` +
+        reconsider,
+      debt,
+    };
+  }
+  if (debt.toReconsider.length > 0 && debt.outstanding.length === 0) {
+    return { cleared: false, reason: `"${title}" has no current verdict.${reconsider}`, debt };
+  }
   return {
     cleared: false,
-    reason: `"${title}" has ${debt.testsProposed} proposed assumption test(s), none run: ${debt.outstanding.join("; ")}`,
+    reason: `"${title}" has ${debt.testsProposed} proposed assumption test(s), none run:${reconsider} ${debt.outstanding.join("; ")}`,
     debt,
   };
 }
