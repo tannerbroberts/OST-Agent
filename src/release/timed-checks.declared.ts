@@ -243,6 +243,11 @@ export const CLOCK_READING_TESTS: readonly DeclaredTimedCheck[] = [
     why: "one test registers a real `fs.watch` and polls until it fires with a 10s deadline; the verdict is whether the watcher saw the write at all, and the deadline only bounds the wait",
   },
   {
+    file: "test/mcp/refusal-precondition-coverage.test.ts",
+    kind: "clock-fixture",
+    why: "dates the published preconditions today and a kill date a month out, so the legal call stays legal",
+  },
+  {
     file: "test/mcp/s1-self-feeding.test.ts",
     kind: "clock-fixture",
     why: "ages inbox items and dates by hours and days",
