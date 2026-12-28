@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **The build loop writes the missing spec first, so a test that names an unwritten spec now
+  leads to a build instead of an hourly "built nothing".** No code had shipped through the loop
+  since 2026-09-07: discovery names a spec that does not exist yet, the test is observed
+  `no-spec`, `no-spec` is never a red, and the builder only starts on a red. The `no-spec` rule is
+  unchanged. `ost-agent buildable --spec-first` lists solutions held up only by an unwritten spec,
+  oldest first, with the one file to write; when nothing carries a red permit, `build-pass.sh`
+  takes the first, branches off a clean main, and has a model write only that file. The shell
+  checks git shows exactly that file, commits it and runs `verify`: only a failed assertion is
+  recorded red, and that red is the ordinary permit, built on the same branch. A spec that passes
+  on arrival is refused as before, a refused attempt stays on its own branch with main untouched,
+  and the stuck-target breaker moves the test to the back of the queue. The shell will not ship,
+  or record a green for, a build whose spec changed, and a build that did not ship resumes on its
+  spec branch.
+
 - **The build loop stops writing the same instrument observation every hour, and checks every
   pending test in turn instead of the same first eight.** `ost-agent verify` now writes nothing
   when its answer reads exactly like the last recorded observation of the same command, and says

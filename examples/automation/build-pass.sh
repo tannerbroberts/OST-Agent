@@ -516,7 +516,7 @@ if [ "$BUILD_COUNT" -eq 0 ] && [ -z "$SPEC_FIRST_SOL" ]; then
     # Every test held up by a missing spec has already had its spec attempted
     # STUCK_THRESHOLD times with the test unchanged. Not "no action needed":
     # nothing will move until discovery rewords those tests, so it is named.
-    report "Build loop built nothing. ${SPEC_FIRST_WAITING} test(s) still name a spec nobody has written, and this loop has already tried to write each one ${STUCK_THRESHOLD} times without the test changing in between, so it has stopped spending on them. Each refusal left a note in the vault inbox saying why. Those tests move again when discovery rewords one, and the loop retries it on the next firing after it changes."
+    report "Build loop built nothing. ${SPEC_FIRST_WAITING} test(s) still name a spec nobody has written, and this loop has already tried to write each one ${STUCK_THRESHOLD} times without the test changing in between, so it has stopped spending on them. The loop left a note in the vault inbox saying why. Those tests move again when discovery rewords one, and the loop retries it on the next firing after it changes."
   elif [ "$VERIFIED" -gt 0 ]; then
     SKIPPED=$(( PENDING_COUNT - VERIFIED ))
     CAP_NOTE=""
