@@ -509,6 +509,47 @@ export interface VerifyOutcome {
   instrument: ParsedInstrument;
   /** True when this run is the red→green transition — the solution got built. */
   transitioned: boolean;
+  /**
+   * True when this run said exactly what the last recorded observation of the
+   * same command said, so nothing was written. `line` is then that earlier line.
+   */
+  unchanged?: boolean;
+}
+
+/**
+ * The note `scripts/compact-instrument-logs.ts` leaves on a line that stood for a
+ * run of identical ones: ` [repeated 2841 more time(s) through 2026-12-27]`.
+ */
+export const REPEAT_NOTE = / \[repeated \d+ more time\(s\) through \d{4}-\d{2}-\d{2}\]$/;
+
+/**
+ * A log line with its leading `- YYYY-MM-DD ` and any compaction note stripped:
+ * what was observed, not when or how often.
+ */
+export function observationKey(line: string): string {
+  return line.trim().replace(/^- \d{4}-\d{2}-\d{2} /, "").replace(REPEAT_NOTE, "");
+}
+
+/**
+ * The last current observation of this command, when it says exactly what `line`
+ * would say, so `line` adds nothing but a date.
+ *
+ * This is what stopped the hourly bloat. The build loop re-verifies every test
+ * still waiting on an observation, every firing, and a test whose spec has not
+ * been written yet answers `no-spec` every time. Each answer used to land as a
+ * new dated line, so by 2026-12-27 eight nodes in the meta vault carried about
+ * 2,850 identical lines each (580 to 690 KB) and the vault took a commit an hour
+ * that said nothing new. A repeat is not a new fact: the run that happened is
+ * still on record in the first line that said it.
+ *
+ * Compared against current observations only, so a line withheld by a re-arm
+ * ruling never suppresses a fresh one: after a restore whose old runs were
+ * withheld, the next run is written even if it reads the same, and that is the
+ * observation that re-arms the permit.
+ */
+function repeatOf(node: OstNode, line: string): string | undefined {
+  const last = currentObservations(node).at(-1);
+  return last !== undefined && observationKey(last) === observationKey(line) ? last : undefined;
 }
 
 /**
@@ -571,6 +612,8 @@ export function verifyInstrument(vaultDir: string, filing: VerifyFiling): Verify
   if (run.observation === "no-spec" || run.observation === "unavailable") {
     const on = filing.on ?? new Date().toISOString().slice(0, 10);
     const line = `- ${on} **${run.observation}** (exit ${run.exitCode ?? "none"}) \`${parsed.command}\` — ${run.excerpt}${stamp}`;
+    const repeat = repeatOf(node, line);
+    if (repeat) return { line: repeat, run, instrument: parsed, transitioned: false, unchanged: true };
     vault.appendUnderSection(filing.test, INSTRUMENT_LOG_HEADING, line);
     return { line, run, instrument: parsed, transitioned: false };
   }
@@ -593,6 +636,10 @@ export function verifyInstrument(vaultDir: string, filing: VerifyFiling): Verify
   const on = filing.on ?? new Date().toISOString().slice(0, 10);
   const line =
     `- ${on} **${run.observation}** (exit ${run.exitCode ?? "none"}) \`${parsed.command}\` — ${run.excerpt}${stamp}`;
+  // Same rule as the vacuous branch: a red or a green that reads exactly like the
+  // last one recorded is the same fact again, not a transition, and adds no line.
+  const repeat = repeatOf(node, line);
+  if (repeat) return { line: repeat, run, instrument: parsed, transitioned: false, unchanged: true };
   // The heading travels as its own argument, which is the position the content
   // guard does not scan — that asymmetry is this path's exclusivity (ost/headings.ts).
   vault.appendUnderSection(filing.test, INSTRUMENT_LOG_HEADING, line);

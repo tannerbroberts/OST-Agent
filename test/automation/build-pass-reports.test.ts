@@ -271,3 +271,28 @@ describe("the lineage prefix means the pass touched a node", () => {
     expect(script).toMatch(/lineage "\$TARGET" --vault \. 2>\/dev\/null \|\| true/);
   });
 });
+
+describe("the verify sweep rotates and does not re-record repeats", () => {
+  const source = fs.readFileSync(path.join(root, SCRIPTS[0]), "utf8");
+  const code = source
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+
+  // The same first eight tests were verified every hour for months because the
+  // pending list was read in tree order. These pin the two halves of the rotation:
+  // the list is ordered by the check log, and every attempt is written to it.
+  test("the pending list is ordered by the check log", () => {
+    expect(code).toMatch(/buildable --pending --checked-log "\$CHECKED"/);
+  });
+
+  test("every verify attempt is logged before it runs, declined ones included", () => {
+    const loop = code.slice(code.indexOf('while IFS= read -r test_title'), code.indexOf('done <"$PENDING"'));
+    expect(loop.indexOf('>>"$CHECKED"')).toBeGreaterThan(-1);
+    expect(loop.indexOf('>>"$CHECKED"')).toBeLessThan(loop.indexOf('node "$CLI" verify'));
+  });
+
+  test("an unchanged answer is counted, not counted as newly red", () => {
+    expect(code).toMatch(/"unchanged on"\*\) UNCHANGED=/);
+  });
+});

@@ -46311,6 +46311,14 @@ function firstMeaningfulLine(output, spawnError) {
   const fallback = output.split("\n").map((l) => l.replace(/\[[0-9;]*m/g, "").trim()).filter((l) => l.length > 0).pop();
   return (interesting ?? fallback ?? "no output").slice(0, 200);
 }
+var REPEAT_NOTE = / \[repeated \d+ more time\(s\) through \d{4}-\d{2}-\d{2}\]$/;
+function observationKey(line) {
+  return line.trim().replace(/^- \d{4}-\d{2}-\d{2} /, "").replace(REPEAT_NOTE, "");
+}
+function repeatOf(node2, line) {
+  const last2 = currentObservations(node2).at(-1);
+  return last2 !== void 0 && observationKey(last2) === observationKey(line) ? last2 : void 0;
+}
 function verifyInstrument(vaultDir, filing) {
   const dir = path27.resolve(vaultDir);
   const vault = new Vault(dir);
@@ -46331,6 +46339,8 @@ function verifyInstrument(vaultDir, filing) {
   if (run.observation === "no-spec" || run.observation === "unavailable") {
     const on2 = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     const line2 = `- ${on2} **${run.observation}** (exit ${run.exitCode ?? "none"}) \`${parsed.command}\` \u2014 ${run.excerpt}${stamp4}`;
+    const repeat3 = repeatOf(node2, line2);
+    if (repeat3) return { line: repeat3, run, instrument: parsed, transitioned: false, unchanged: true };
     vault.appendUnderSection(filing.test, INSTRUMENT_LOG_HEADING, line2);
     return { line: line2, run, instrument: parsed, transitioned: false };
   }
@@ -46341,6 +46351,8 @@ function verifyInstrument(vaultDir, filing) {
   }
   const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   const line = `- ${on} **${run.observation}** (exit ${run.exitCode ?? "none"}) \`${parsed.command}\` \u2014 ${run.excerpt}${stamp4}`;
+  const repeat2 = repeatOf(node2, line);
+  if (repeat2) return { line: repeat2, run, instrument: parsed, transitioned: false, unchanged: true };
   vault.appendUnderSection(filing.test, INSTRUMENT_LOG_HEADING, line);
   return { line, run, instrument: parsed, transitioned: run.observation === "green" && alreadyRed };
 }
@@ -57561,6 +57573,24 @@ function formatReviewWorksheet(label2, census) {
     lines.push("      verdict (not a commitment / misread): ");
   });
   return lines.join("\n");
+}
+
+// src/eval/verify-rotation.ts
+function parseCheckedLog(text2) {
+  const out = /* @__PURE__ */ new Map();
+  for (const raw of text2.split("\n")) {
+    const tab = raw.indexOf("	");
+    if (tab <= 0) continue;
+    const epoch = Number(raw.slice(0, tab));
+    const title = raw.slice(tab + 1).replace(/\r$/, "");
+    if (!Number.isFinite(epoch) || title.length === 0) continue;
+    const seen = out.get(title);
+    if (seen === void 0 || epoch > seen) out.set(title, epoch);
+  }
+  return out;
+}
+function orderLeastRecentlyChecked(titles, checked) {
+  return titles.map((title, index) => ({ title, index, at: checked.get(title) ?? Number.NEGATIVE_INFINITY })).sort((a, b2) => a.at === b2.at ? a.index - b2.index : a.at - b2.at).map((e) => e.title);
 }
 
 // src/eval/critic.ts
@@ -73255,6 +73285,10 @@ program2.command("verify").description("run an assumption test's instrument and 
     process.exitCode = 1;
     return;
   }
+  if (outcome.unchanged) {
+    console.log(`unchanged on "${test}" \u2014 same as the last recorded run, so nothing was written: ${outcome.line}`);
+    return;
+  }
   console.log(`observed on "${test}": ${outcome.line}`);
   if (outcome.run.observation === "red") {
     console.log("  RED \u2014 this is a build permit: the command fails today and passes when the solution is built.");
@@ -73264,13 +73298,26 @@ program2.command("verify").description("run an assumption test's instrument and 
   }
 });
 program2.command("buildable").description("may work start on this solution, and against what definition of done? (exits non-zero when not)").argument("[solution]", "title of the Solution node; omit to list every buildable solution").option("--vault <dir>", VAULT_OPTION_HELP).option("--pending", "instead list the tests that declare an instrument nobody has run yet").option(
+  "--checked-log <file>",
+  "with --pending: order the list least recently checked first, from this file of `<epoch>\\t<title>` lines"
+).option(
   "--repo <dir>",
   "re-run the instrument against this repository before clearing, and refuse the permit if it passes today (records nothing \u2014 that is `ost-agent verify`)"
 ).action((solution, opts) => {
   const ctx = buildPassContext(opts.vault);
   const tree = ctx.vault.readTree();
   if (opts.pending) {
-    for (const t2 of testsAwaitingVerification(tree)) console.log(t2);
+    let pending = testsAwaitingVerification(tree);
+    if (opts.checkedLog) {
+      let text2 = "";
+      try {
+        text2 = fs93.readFileSync(opts.checkedLog, "utf8");
+      } catch {
+        text2 = "";
+      }
+      pending = orderLeastRecentlyChecked(pending, parseCheckedLog(text2));
+    }
+    for (const t2 of pending) console.log(t2);
     return;
   }
   if (!solution) {

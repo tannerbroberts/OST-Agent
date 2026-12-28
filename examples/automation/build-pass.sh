@@ -298,12 +298,25 @@ fi
 #      repo's test runner, so an uncapped sweep over a few hundred instrumented
 #      tests would turn an hourly loop into a permanent one. What was skipped is
 #      named in the report rather than silently dropped.
+#
+# Two more rules, both from 2026-12 and both about what a repeat run costs:
+#
+#   3. **Least recently checked first.** The pending list used to be read in tree
+#      order, so the cap took the same first eight every firing and the rest were
+#      never run. `CHECKED` records when each test was last run (outside the
+#      vault: a check is not a tree fact), and `--checked-log` rotates the list so
+#      every pending test gets its turn.
+#   4. **A repeat writes nothing.** `verify` no longer appends a line that says
+#      exactly what the last one said; it prints "unchanged on" instead, the node
+#      file is untouched, and so there is nothing to stage or commit.
 # ---------------------------------------------------------------------------
 VERIFY_CAP="${OST_BUILD_VERIFY_CAP:-8}"
 PENDING="$STATE/pending-verification.txt"
-node "$CLI" buildable --pending --vault . 2>/dev/null >"$PENDING" || : >"$PENDING"
+CHECKED="$STATE/verify-last-checked.tsv"
+node "$CLI" buildable --pending --checked-log "$CHECKED" --vault . 2>/dev/null >"$PENDING" || : >"$PENDING"
 PENDING_COUNT="$(wc -l <"$PENDING" | tr -d ' ')"
 VERIFIED=0
+UNCHANGED=0
 NEWLY_RED=0
 
 if [ "$PENDING_COUNT" -gt 0 ]; then
@@ -311,12 +324,16 @@ if [ "$PENDING_COUNT" -gt 0 ]; then
     [ -n "$test_title" ] || continue
     [ "$VERIFIED" -lt "$VERIFY_CAP" ] || break
     VERIFIED=$(( VERIFIED + 1 ))
+    # Recorded before the run, declined runs included: a test that refuses every
+    # time must still go to the back of the queue, or it holds a slot forever.
+    printf '%s\t%s\n' "$(date +%s)" "$test_title" >>"$CHECKED" 2>/dev/null || true
     # A verify that refuses (green on its first run — a test that could never
     # fail) is information, not an error: it means discovery wrote a test that
     # measures nothing, and the tree keeps no observation for it. Logged and
     # stepped over, because one bad test must not stop the firing.
     if VERIFY_OUT="$(node "$CLI" verify "$test_title" --repo "$OST_AGENT_DIR" --vault . 2>&1)"; then
       case "$VERIFY_OUT" in
+        "unchanged on"*) UNCHANGED=$(( UNCHANGED + 1 )) ;;
         *"**red**"*) NEWLY_RED=$(( NEWLY_RED + 1 )) ;;
       esac
       # Staged one file at a time, by the exact name this loop just wrote. The
@@ -331,11 +348,18 @@ if [ "$PENDING_COUNT" -gt 0 ]; then
     fi
   done <"$PENDING"
 
+  # Keep the check log to one line per test. Appending is what makes a crash
+  # mid-loop safe; this rewrite only drops lines a later line already overrides.
+  if [ -s "$CHECKED" ]; then
+    awk -F'\t' 'NF >= 2 { t = $0; sub(/^[^\t]*\t/, "", t); last[t] = $1 } END { for (t in last) print last[t] "\t" t }' \
+      "$CHECKED" >"$CHECKED.tmp" 2>/dev/null && mv "$CHECKED.tmp" "$CHECKED" || rm -f "$CHECKED.tmp"
+  fi
+
   # The observations are tree writes, and the vault must be clean when this exits
   # or the discovery loop's `loop start` refuses its next firing.
   if [ -n "$(git -C "$VAULT_DIR" diff --cached --name-only 2>/dev/null)" ]; then
     git -C "$VAULT_DIR" -c user.name="ost-build-loop" -c user.email="build@localhost" \
-      commit -q -m "chore(instruments): record ${VERIFIED} observation(s) from the build loop" >/dev/null 2>&1 || true
+      commit -q -m "chore(instruments): record $(( VERIFIED - UNCHANGED )) observation(s) from the build loop" >/dev/null 2>&1 || true
   fi
 fi
 
@@ -397,7 +421,8 @@ if [ "$BUILD_COUNT" -eq 0 ]; then
   if [ "$VERIFIED" -gt 0 ]; then
     SKIPPED=$(( PENDING_COUNT - VERIFIED ))
     CAP_NOTE=""
-    [ "$SKIPPED" -gt 0 ] && CAP_NOTE=" ${SKIPPED} more are queued for the next firing (cap ${VERIFY_CAP} per pass)."
+    [ "$SKIPPED" -gt 0 ] && CAP_NOTE=" ${SKIPPED} more are queued for the next firing (cap ${VERIFY_CAP} per pass, least recently checked first)."
+    [ "$UNCHANGED" -gt 0 ] && CAP_NOTE="${CAP_NOTE} ${UNCHANGED} answered exactly as last time, so nothing new was recorded for them."
     report "Build loop ran ${VERIFIED} instrument(s) and built nothing this pass. None of them came back red against a solution that still needs building, so there was no definition of done to work to.${CAP_NOTE} Nothing is required of you: discovery keeps writing tests and this loop keeps running them, and the first one that fails becomes a build on the next firing."
   elif [ "$UNINSTRUMENTED" = "unknown" ]; then
     report "Build loop ran and built nothing, and could not read how much of the tree is still prose only — 'ost-agent debt' did not report a count. Nothing was verified and nothing was built. This is a loop problem rather than a tree problem, so it is worth a look at the log; no tree work is being asked of you."

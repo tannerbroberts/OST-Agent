@@ -59,6 +59,16 @@ import {
   type PublishedPreconditions,
 } from "../../src/security/call-preconditions.js";
 import { buildOstTools, type ToolContext } from "../../src/security/tools.js";
+
+/**
+ * Today, and a kill date a month after it. Both were literals ("2026-08-30" as the
+ * publish date, "2026-10-01" as the kill date), and the live tool judges the kill
+ * date against the real clock: on 2026-10-02 the "legal call" below became an
+ * illegal one and the suite went red by the calendar alone. Kept a month apart so
+ * the date is both still ahead and inside the published 365-day horizon.
+ */
+const TODAY = new Date().toISOString().slice(0, 10);
+const FUTURE_KILL_BY = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 import {
   classifyRefusal,
   formatRefusalPreconditionCensus,
@@ -236,7 +246,7 @@ describe("the published preconditions agree with the tools that enforce them", (
     vault.linkNodes("Root", "Opp");
     vault.linkNodes("Opp", "Sol");
     vault.linkNodes("Sol", "Ass");
-    published = publishCallPreconditions({ vault, dir, productRepos: [], asOf: "2026-08-30" });
+    published = publishCallPreconditions({ vault, dir, productRepos: [], asOf: TODAY });
   });
 
   /**
@@ -246,8 +256,8 @@ describe("the published preconditions agree with the tools that enforce them", (
    */
   const refusedCalls: Array<{ id: string; tool: string; input: Record<string, unknown> }> = [
     { id: "node-exists", tool: "ost_annotate", input: { title: "credential", note: "x" } },
-    { id: "parent-exists", tool: "ost_create_node", input: { title: "N", layer: "Solution", parent: "Nope", body: "b", evidence: "assertion", killIf: "no operator runs it twice in a fortnight", killBy: "2026-10-01" } },
-    { id: "layer-may-attach", tool: "ost_create_node", input: { title: "N", layer: "Solution", parent: "Root", body: "b", evidence: "assertion", killIf: "no operator runs it twice in a fortnight", killBy: "2026-10-01" } },
+    { id: "parent-exists", tool: "ost_create_node", input: { title: "N", layer: "Solution", parent: "Nope", body: "b", evidence: "assertion", killIf: "no operator runs it twice in a fortnight", killBy: FUTURE_KILL_BY } },
+    { id: "layer-may-attach", tool: "ost_create_node", input: { title: "N", layer: "Solution", parent: "Root", body: "b", evidence: "assertion", killIf: "no operator runs it twice in a fortnight", killBy: FUTURE_KILL_BY } },
     { id: "evidence-class-declared", tool: "ost_create_node", input: { title: "N", layer: "Opportunity", parent: "Root", body: "b", evidence: "undefined" } },
     { id: "instrument-is-a-spec-file", tool: "ost_set_instrument", input: { test: "Ass", instrument: 'npx vitest run test/a.test.ts -t "x"', why: "because it fails today" } },
     { id: "threshold-fixes-a-bar", tool: "ost_create_node", input: { title: "N", layer: "AssumptionTest", parent: "Ass", body: "b", evidence: "assertion", threshold: "we will see whether it works" } },
@@ -282,7 +292,7 @@ describe("the published preconditions agree with the tools that enforce them", (
       threshold: "at least 4 of the top 10 classes are safe to absorb, covering 30% or more of all refusals fired",
     });
     vault.linkNodes("Ass", "Buildable");
-    const withRepo = publishCallPreconditions({ vault, dir, productRepos: [repo], asOf: "2026-08-30" });
+    const withRepo = publishCallPreconditions({ vault, dir, productRepos: [repo], asOf: TODAY });
     const input = {
       test: "Buildable",
       instrument: "npx vitest run test/not-written-yet.test.ts",
@@ -299,7 +309,7 @@ describe("the published preconditions agree with the tools that enforce them", (
     // whose threshold fixes no bar is still refused, by both.
     put("Unfixed", "AssumptionTest", { threshold: "we will see whether it works" });
     vault.linkNodes("Ass", "Unfixed");
-    const republished = publishCallPreconditions({ vault, dir, productRepos: [repo], asOf: "2026-08-30" });
+    const republished = publishCallPreconditions({ vault, dir, productRepos: [repo], asOf: TODAY });
     const unfixed = { ...input, test: "Unfixed" };
     expect(checkCall(republished, "ost_set_instrument", unfixed).map((v) => v.id)).toContain("instrument-spec-resolves");
     await expect(built.run(unfixed)).rejects.toThrow(/does not exist in/);
@@ -313,7 +323,7 @@ describe("the published preconditions agree with the tools that enforce them", (
       body: "prose",
       evidence: "assertion",
       killIf: "no operator has run it twice in a fortnight",
-      killBy: "2026-10-01",
+      killBy: FUTURE_KILL_BY,
     };
     expect(checkCall(published, "ost_create_node", legal)).toEqual([]);
     await expect(call("ost_create_node", legal)).resolves.toBeTruthy();
