@@ -241,7 +241,10 @@ describe("the lineage prefix means the pass touched a node", () => {
     // no-build blocks exit before the lineage is read. The second one is newer —
     // a list whose every candidate has already been built is an idle firing that
     // reaches further into the script than the empty-list case does.
-    const zeroBranch = script.indexOf('if [ "$BUILD_COUNT" -eq 0 ]; then');
+    // The empty-list block idles only when spec-first has nothing to write
+    // either; when it does, the firing goes on to write a spec, and that work
+    // is about a named node, so it may carry the prefix.
+    const zeroBranch = script.indexOf('if [ "$BUILD_COUNT" -eq 0 ] && [ -z "$SPEC_FIRST_SOL" ]; then');
     const selection = script.search(/^TARGET=""$/m);
     const nothingLeft = script.indexOf('if [ -z "$TARGET" ]; then');
     const filled = script.search(/^LINEAGE="\$\(node "\$CLI" lineage/m);
@@ -294,5 +297,108 @@ describe("the verify sweep rotates and does not re-record repeats", () => {
 
   test("an unchanged answer is counted, not counted as newly red", () => {
     expect(code).toMatch(/"unchanged on"\*\) UNCHANGED=/);
+  });
+});
+
+/**
+ * Spec-first: the step that ended the build deadlock.
+ *
+ * From 2026-09-07 to 2026-12-28 this loop shipped nothing. Discovery names a spec
+ * that does not exist yet, the test is observed `no-spec`, `no-spec` is never a
+ * red, and the builder only starts on a red — so nobody was allowed to write the
+ * file, and every firing reported that it built nothing. The loop now writes the
+ * one missing spec itself, under the same rules that make the rest of it safe to
+ * leave alone: the shell checks what changed, the shell runs the instrument, the
+ * shell decides. These pin those rules where they live, in the script.
+ */
+describe("spec-first writes the missing spec, and the shell is what judges it", () => {
+  const source = fs.readFileSync(path.join(root, SCRIPTS[0]), "utf8");
+  const code = source
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  const phaseStart = code.indexOf('if [ -z "$TARGET" ] && [ -n "$SPEC_FIRST_SOL" ]; then');
+  const specCall = code.indexOf('claude -p "$(cat "$SPEC_PROMPT_FILE")"');
+  const phase = code.slice(phaseStart, code.indexOf('\nif [ -z "$TARGET" ]; then', phaseStart));
+
+  test("the queue comes from the CLI's own definition, not from a grep of the vault", () => {
+    expect(code).toMatch(/buildable --spec-first --vault \./);
+  });
+
+  test("an empty build list no longer idles while a spec is waiting to be written", () => {
+    expect(code).toMatch(/\[ "\$BUILD_COUNT" -eq 0 \] && pick_spec_first/);
+    expect(code).toMatch(/if \[ "\$BUILD_COUNT" -eq 0 \] && \[ -z "\$SPEC_FIRST_SOL" \]; then/);
+    expect(phaseStart).toBeGreaterThan(-1);
+    expect(specCall).toBeGreaterThan(phaseStart);
+  });
+
+  test("the spec-writing call is charged to the reserve before it is made", () => {
+    const claim = phase.indexOf("loop reserve --kind build --claim");
+    expect(claim).toBeGreaterThan(-1);
+    expect(claim).toBeLessThan(phase.indexOf("claude -p"));
+  });
+
+  test("it branches from main on a clean checkout, and never commits to main", () => {
+    expect(phase).toMatch(/status --porcelain/);
+    expect(phase).toMatch(/checkout -q main[\s\S]*checkout -q -b "\$SPEC_FIRST_BRANCH"/);
+  });
+
+  test("the spec-writing pass gets no tree tools and no delegation", () => {
+    expect(phase).toMatch(/'\{"mcpServers":\{\}\}'/);
+    expect(phase).toMatch(/--strict-mcp-config/);
+    expect(phase).toMatch(/SPEC_DENIED="[^"]*Task[^"]*"/);
+  });
+
+  test("what changed is read off git, and anything beyond the one spec file is refused", () => {
+    const after = phase.slice(phase.indexOf("claude -p"));
+    expect(after).toMatch(/diff --name-only "\$SF_BASE" HEAD/);
+    expect(after).toMatch(/"\$SF_TOUCHED" != "\$SPEC_FIRST_PATH"/);
+  });
+
+  test("the shell runs the instrument, and only a recorded red goes on to a build", () => {
+    const after = phase.slice(phase.indexOf("claude -p"));
+    const verify = after.indexOf('verify "$SPEC_FIRST_TEST" --repo "$OST_AGENT_DIR"');
+    expect(verify).toBeGreaterThan(-1);
+    expect(after).toMatch(/\*"\*\*red\*\*"\*\) : ;;/);
+    // The permit is then confirmed the ordinary way before TARGET is set.
+    const confirm = after.indexOf('buildable "$SPEC_FIRST_SOL" --vault . --repo "$OST_AGENT_DIR"');
+    expect(confirm).toBeGreaterThan(verify);
+    expect(after.indexOf('TARGET="$SPEC_FIRST_SOL"')).toBeGreaterThan(confirm);
+  });
+
+  test("the spec-writing pass is told not to record or ship anything itself", () => {
+    expect(source).toMatch(/Do not commit, push, open a pull request, or run 'ost-agent verify'/);
+  });
+
+  test("a refused attempt goes to the back of the queue instead of being retried forever", () => {
+    expect(phase).toMatch(/stuck_lookup "spec-first: \$SPEC_FIRST_TEST"/);
+    expect(phase).toMatch(/>>"\$STUCK_FILE"/);
+    expect(code).toMatch(/stuck_lookup "spec-first: \$sf_test"/);
+  });
+
+  test("when every waiting spec is stuck, the report says so rather than that nothing is needed", () => {
+    const stuck = [...source.matchAll(/report "([^"]*still name a spec nobody has written[^"]*)"/g)].map((m) => m[1]);
+    expect(stuck).toHaveLength(1);
+    expect(stuck[0]).not.toMatch(/No action needed/i);
+  });
+
+  test("a build is refused a ship if the spec it was measured against moved, checked before the postflight", () => {
+    const guard = code.indexOf('SPEC_GUARD=""');
+    const postflight = code.indexOf('TARGET_TEST=""');
+    const ship = code.indexOf('node "$CLI" ship --repo "$OST_AGENT_DIR"');
+    expect(guard).toBeGreaterThan(specCall);
+    expect(postflight).toBeGreaterThan(guard);
+    expect(ship).toBeGreaterThan(postflight);
+    expect(code).toMatch(/diff --quiet "\$SPEC_FIRST_COMMIT" HEAD -- "\$SPEC_FIRST_PATH"/);
+    expect(code).toMatch(/diff --quiet "\$SPEC_FIRST_COMMIT" -- "\$SPEC_FIRST_PATH"/);
+    // A tripped guard records no postflight observation, so an edited spec can
+    // never be filed as the build going green.
+    expect(code).toMatch(/\[ -n "\$SPEC_GUARD" \] \\\n\s*\|\| TARGET_TEST=/);
+  });
+
+  test("a build that did not ship resumes on the branch that holds its spec", () => {
+    expect(code).toMatch(/spec_first_lookup "\$TARGET"/);
+    expect(code).toMatch(/merge-base --is-ancestor "\$sf_commit" "\$sf_branch"/);
+    expect(code).toMatch(/spec_first_forget "\$TARGET"/);
   });
 });

@@ -126,7 +126,13 @@ import {
 import { recordOutcomeSignal, SIGNAL_VERDICTS, type SignalVerdict } from "../ost/outcome-signal.js";
 import { verifyInstrument } from "../ost/instrument.js";
 import { titlesMatch } from "../ost/sanitize.js";
-import { buildableSolutions, buildPermit, confirmPermit, testsAwaitingVerification } from "../eval/buildable.js";
+import {
+  buildableSolutions,
+  buildPermit,
+  confirmPermit,
+  specFirstCandidates,
+  testsAwaitingVerification,
+} from "../eval/buildable.js";
 import { orderLeastRecentlyChecked, parseCheckedLog } from "../eval/verify-rotation.js";
 import { applyCritic, criticPass, renderCritic } from "../eval/critic.js";
 import { renderPanel, runPanel } from "../eval/judge-panel.js";
@@ -1846,6 +1852,10 @@ program
   .option("--vault <dir>", VAULT_OPTION_HELP)
   .option("--pending", "instead list the tests that declare an instrument nobody has run yet")
   .option(
+    "--spec-first",
+    "instead list the solutions held up only by an unwritten spec, oldest first, as `<solution>\\t<test>\\t<spec path>`",
+  )
+  .option(
     "--checked-log <file>",
     "with --pending: order the list least recently checked first, from this file of `<epoch>\\t<title>` lines",
   )
@@ -1854,72 +1864,86 @@ program
     "re-run the instrument against this repository before clearing, and refuse the permit if it passes today " +
       "(records nothing — that is `ost-agent verify`)",
   )
-  .action((solution: string | undefined, opts: { vault: string; pending?: boolean; repo?: string; checkedLog?: string }) => {
-    const ctx = buildPassContext(opts.vault);
-    const tree = ctx.vault.readTree();
-    if (opts.pending) {
-      // One title per line and nothing else: this is the list an unattended loop
-      // reads to decide what to go run, so it is parsed far more often than read.
-      let pending = testsAwaitingVerification(tree);
-      if (opts.checkedLog) {
-        // A missing or unreadable log is a loop that has not checked anything
-        // yet, which is tree order — the same list it would have got before.
-        let text = "";
-        try {
-          text = fs.readFileSync(opts.checkedLog, "utf8");
-        } catch {
-          text = "";
-        }
-        pending = orderLeastRecentlyChecked(pending, parseCheckedLog(text));
-      }
-      for (const t of pending) console.log(t);
-      return;
-    }
-    if (!solution) {
-      // THIS is the priority order — the list an unattended loop reads top-down
-      // to decide what to build next. It used to be tree order, which conditions
-      // on nothing and admits to nothing. It is now ranked against what the
-      // operator declared in `ost.resources.yaml`, and the citation naming every
-      // declared field AND every blank goes to stderr beside it. A vault with no
-      // manifest gets exactly the order it got before, and is told, out loud,
-      // which five facts about its operator this order is guessing at.
-      const load = readResourceManifest(opts.vault);
-      const order = rankBuildableWork(tree, load.manifest, load.problem);
-      // stdout carries solution titles and NOTHING else, because an unattended
-      // loop reads this list to decide what to build. The advisory below went to
-      // stdout once: the build script filtered out the indented detail lines,
-      // kept the unindented "nothing is buildable…" sentence, and handed that
-      // sentence to the model as the solution it had been cleared to build. An
-      // empty list has to BE empty, not a paragraph explaining that it is.
-      if (order.ranked.length === 0) {
-        console.error("nothing is buildable: no solution carries an instrument that has been observed red.");
-        console.error("  `ost-agent debt` says which solutions still owe a test; a test owes an `instrument:` field.");
+  .action(
+    (
+      solution: string | undefined,
+      opts: { vault: string; pending?: boolean; specFirst?: boolean; repo?: string; checkedLog?: string },
+    ) => {
+      const ctx = buildPassContext(opts.vault);
+      const tree = ctx.vault.readTree();
+      if (opts.specFirst) {
+        // Read by the build loop when nothing carries a red permit: each line is
+        // a solution whose test names a spec nobody has written, and the spec path
+        // is the one file the loop's spec-first step is allowed to create. Tab-
+        // separated because titles hold spaces and never tabs; nothing else goes
+        // to stdout, for the reason the solution list below gives.
+        for (const c of specFirstCandidates(tree)) console.log(`${c.solution}\t${c.test}\t${c.specPath}`);
         return;
       }
-      // The citation first and in full, on stderr, because an order presented
-      // before its conditions reads as arithmetic rather than as a judgement
-      // made under stated assumptions.
-      for (const line of formatPriorityOrder(order).split("\n")) console.error(line);
-      for (const r of order.ranked) console.log(r.solution);
-      return;
-    }
-    // A permit read off the node is a claim about the day it was recorded. With
-    // `--repo` it becomes a claim about now: the command runs again, and a red
-    // that has since gone green refuses instead of clearing. Nothing is written
-    // either way — the caller is told which test to `verify`, because that is
-    // the one path allowed to file an observation.
-    const recorded = buildPermit(tree, solution);
-    const permit = opts.repo ? confirmPermit(recorded, opts.repo) : recorded;
-    if (permit.cleared) {
-      console.log(`buildable: CLEARED — ${permit.reason}`);
-      return;
-    }
-    // SPENT is its own word rather than a flavour of BLOCKED. They are opposite
-    // findings — blocked means nobody has defined this yet, spent means somebody
-    // already built it — and a loop reading this output acts differently on each.
-    console.error(`buildable: ${permit.spent ? "SPENT" : "BLOCKED"} — ${permit.reason}`);
-    process.exitCode = 1;
-  });
+      if (opts.pending) {
+        // One title per line and nothing else: this is the list an unattended loop
+        // reads to decide what to go run, so it is parsed far more often than read.
+        let pending = testsAwaitingVerification(tree);
+        if (opts.checkedLog) {
+          // A missing or unreadable log is a loop that has not checked anything
+          // yet, which is tree order — the same list it would have got before.
+          let text = "";
+          try {
+            text = fs.readFileSync(opts.checkedLog, "utf8");
+          } catch {
+            text = "";
+          }
+          pending = orderLeastRecentlyChecked(pending, parseCheckedLog(text));
+        }
+        for (const t of pending) console.log(t);
+        return;
+      }
+      if (!solution) {
+        // THIS is the priority order — the list an unattended loop reads top-down
+        // to decide what to build next. It used to be tree order, which conditions
+        // on nothing and admits to nothing. It is now ranked against what the
+        // operator declared in `ost.resources.yaml`, and the citation naming every
+        // declared field AND every blank goes to stderr beside it. A vault with no
+        // manifest gets exactly the order it got before, and is told, out loud,
+        // which five facts about its operator this order is guessing at.
+        const load = readResourceManifest(opts.vault);
+        const order = rankBuildableWork(tree, load.manifest, load.problem);
+        // stdout carries solution titles and NOTHING else, because an unattended
+        // loop reads this list to decide what to build. The advisory below went to
+        // stdout once: the build script filtered out the indented detail lines,
+        // kept the unindented "nothing is buildable…" sentence, and handed that
+        // sentence to the model as the solution it had been cleared to build. An
+        // empty list has to BE empty, not a paragraph explaining that it is.
+        if (order.ranked.length === 0) {
+          console.error("nothing is buildable: no solution carries an instrument that has been observed red.");
+          console.error("  `ost-agent debt` says which solutions still owe a test; a test owes an `instrument:` field.");
+          return;
+        }
+        // The citation first and in full, on stderr, because an order presented
+        // before its conditions reads as arithmetic rather than as a judgement
+        // made under stated assumptions.
+        for (const line of formatPriorityOrder(order).split("\n")) console.error(line);
+        for (const r of order.ranked) console.log(r.solution);
+        return;
+      }
+      // A permit read off the node is a claim about the day it was recorded. With
+      // `--repo` it becomes a claim about now: the command runs again, and a red
+      // that has since gone green refuses instead of clearing. Nothing is written
+      // either way — the caller is told which test to `verify`, because that is
+      // the one path allowed to file an observation.
+      const recorded = buildPermit(tree, solution);
+      const permit = opts.repo ? confirmPermit(recorded, opts.repo) : recorded;
+      if (permit.cleared) {
+        console.log(`buildable: CLEARED — ${permit.reason}`);
+        return;
+      }
+      // SPENT is its own word rather than a flavour of BLOCKED. They are opposite
+      // findings — blocked means nobody has defined this yet, spent means somebody
+      // already built it — and a loop reading this output acts differently on each.
+      console.error(`buildable: ${permit.spent ? "SPENT" : "BLOCKED"} — ${permit.reason}`);
+      process.exitCode = 1;
+    },
+  );
 
 program
   .command("peer-census")

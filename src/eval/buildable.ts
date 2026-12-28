@@ -55,7 +55,15 @@
  * true. It records nothing — recording is `ost-agent verify`, and it stays
  * where it is.
  */
-import { nodeInstrument, observedGreen, observedRed, runInstrument, type InstrumentRun } from "../ost/instrument.js";
+import {
+  instrumentLog,
+  nodeInstrument,
+  observedGreen,
+  observedNoSpec,
+  observedRed,
+  runInstrument,
+  type InstrumentRun,
+} from "../ost/instrument.js";
 import { CAUTIOUS_LANE } from "../knowledge/lanes.js";
 import type { OstNode } from "../ost/node.js";
 import { isInstrument, parseInstrument, type ParsedInstrument } from "../knowledge/instruments.js";
@@ -322,6 +330,95 @@ export function testsAwaitingVerification(tree: readonly OstNode[]): string[] {
     out.push(n.title);
   }
   return out;
+}
+
+/** One solution whose only missing piece is the spec its own test already names. */
+export interface SpecFirstCandidate {
+  solution: string;
+  /** The AssumptionTest whose instrument names the unwritten spec. */
+  test: string;
+  /** The command, exactly as the test declares it. */
+  instrument: string;
+  /** The spec file that command points at, repo-relative — the one file to write. */
+  specPath: string;
+  /** The day the missing spec was first observed, `YYYY-MM-DD`, or `""` if no line carries a date. */
+  firstNoSpec: string;
+}
+
+/**
+ * Solutions that are stuck behind a spec nobody has written — the build loop's
+ * spec-first work.
+ *
+ * **This is the queue the build loop deadlocked on.** Discovery is told to name
+ * a spec that does not exist yet, so its tests are observed `no-spec`, and a
+ * `no-spec` line is deliberately not a red ({@link observedRed}): a missing file
+ * fails identically for every question anyone could write on it, so it mints no
+ * permit. That rule is right. What was missing is anyone allowed to write the
+ * file. Discovery may write the tree and not the repository; the builder was
+ * only ever started on a red permit. So every instrumented test sat at
+ * `no-spec`, nothing was buildable, and the loop reported "built nothing" every
+ * hour from 2026-09-07 onwards.
+ *
+ * The answer keeps the rule and adds the missing actor: the build loop takes a
+ * test from this list, has a model write ONLY the spec file its instrument names,
+ * and then runs the instrument itself. A spec that fails on an assertion is a
+ * real red, recorded by `ost-agent verify` exactly as any other, and the permit
+ * it mints is the ordinary one. A spec that passes on arrival is refused by the
+ * same first-run-green rule as always. Nothing here clears a permit.
+ *
+ * A test qualifies when its current observations say `no-spec` and say nothing
+ * else that settles it: a red already has a permit, a green is already built.
+ * Tests in the cautious lane never qualify, for the reason
+ * {@link testsAwaitingVerification} gives. Solutions parked as deferred or
+ * trusted as shipped are skipped for the reasons {@link solutionsMissingInstruments}
+ * gives. One entry per solution — its first qualifying test — and the oldest
+ * `no-spec` first, so the test that has waited longest is written first.
+ */
+export function specFirstCandidates(tree: readonly OstNode[]): SpecFirstCandidate[] {
+  const index = indexByTitle(tree);
+  const out: SpecFirstCandidate[] = [];
+  for (const n of tree) {
+    if (n.layer !== "Solution") continue;
+    if (n.status === "deferred") continue;
+    if (trustsShippedStatus(n)) continue;
+    const tests = testsUnder(index, n).map((t) => t.test);
+    // A solution with a live red already reaches the builder through the
+    // ordinary permit; one already built has nothing left to define.
+    if (tests.some((t) => nodeInstrument(t) && (observedRed(t) || observedGreen(t)))) continue;
+    for (const t of tests) {
+      if (t.lane === CAUTIOUS_LANE) continue;
+      const instrument = nodeInstrument(t);
+      if (!instrument) continue;
+      if (!observedNoSpec(t)) continue;
+      out.push({
+        solution: n.title,
+        test: t.title,
+        instrument: instrument.command,
+        specPath: instrument.target,
+        firstNoSpec: firstNoSpecDay(t, instrument.command),
+      });
+      break;
+    }
+  }
+  // Stable, so equal days keep tree order. An undated line sorts last rather
+  // than first: "" would otherwise read as older than every real day.
+  return out
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => dayKey(a.c.firstNoSpec).localeCompare(dayKey(b.c.firstNoSpec)) || a.i - b.i)
+    .map(({ c }) => c);
+}
+
+function dayKey(day: string): string {
+  return day || "9999-99-99";
+}
+
+function firstNoSpecDay(test: OstNode, command: string): string {
+  for (const line of instrumentLog(test)) {
+    if (!line.includes(`\`${command}\``)) continue;
+    if (!/\*\*no-spec\*\*/i.test(line)) continue;
+    return /^- (\d{4}-\d{2}-\d{2})/.exec(line)?.[1] ?? "";
+  }
+  return "";
 }
 
 /**
