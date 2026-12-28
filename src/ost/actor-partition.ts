@@ -53,7 +53,6 @@ import type { OstNode } from "./node.js";
 import type { AssumptionWork, NextWork } from "../mcp/next-work.js";
 import type { SweepSubject } from "./sweep.js";
 import { CAUTIOUS_LANE } from "../knowledge/lanes.js";
-import { resolveTestsUnderSolution } from "./legacy-fallback.js";
 import { quotesEvidenceId } from "./stranded.js";
 
 /**
@@ -201,28 +200,6 @@ const LANE_QUEUES: readonly (keyof AssumptionWork)[] = [
 ];
 
 /**
- * Does every assumption test beneath this solution sit in the lane compute may
- * never run?
- *
- * This is the one classification that needs the tree rather than the response,
- * and it is not a nicety: `ost_set_instrument` REFUSES a humans-required test
- * (`src/security/tools.ts`), so a solution all of whose tests carry that label
- * is asked by `solutionsMissingInstruments` for a write the boundary is built to
- * reject. No unattended pass can ever clear it; a human can, with
- * `ost-agent lane --set`, because the permissive direction is a person's call
- * and there is deliberately no agent tool for it.
- *
- * A solution with no resolvable test at all answers `false` — it is on the
- * missing-instruments list for a different reason and belongs to the pass that
- * can go write one.
- */
-function everyTestBeyondCompute(solution: OstNode, index: Map<string, OstNode>): boolean {
-  const tests = resolveTestsUnderSolution(solution, index);
-  if (tests.length === 0) return false;
-  return tests.every((t) => t.test.lane === CAUTIOUS_LANE);
-}
-
-/**
  * Partition one sweep by who may act on it.
  *
  * `tree` is the same node set the sweep was computed over. Two classifications
@@ -300,27 +277,14 @@ export function partitionSweepByActor(work: NextWork, tree: readonly OstNode[]):
   }
 
   /*
-   * Solutions whose tests are prose only. Declaring an instrument is the agent's
-   * own work — unless the write boundary refuses the call, which it does when
-   * every test beneath carries the cautious lane. That is not a corner case in
-   * this vault: it is the live defect the opportunity above this solution
-   * records, a solution listed as owing an instrument that `ost_set_instrument`
-   * will not accept one for.
+   * Solutions whose tests are prose only — none of them says how it will be
+   * answered. Declaring an instrument, or flagging a test humans-required, is the
+   * agent's own work. A solution whose tests are all humans-required used to sit
+   * here owing a command `ost_set_instrument` refuses to attach; it is covered
+   * now (`testNamesItsAnswer`, eval/buildable.ts), and its tests wait in
+   * `assumptionWork.needsHumans` for a person instead.
    */
   for (const title of work.solutionsMissingInstruments) {
-    const solution = index.get(title);
-    if (solution && everyTestBeyondCompute(solution, index)) {
-      push(
-        "solutionsMissingInstruments",
-        title,
-        "human-only",
-        `ost-agent lane "<test>" --set compute-only`,
-        `every test beneath it is labelled ${CAUTIOUS_LANE}, and ost_set_instrument refuses that combination — ` +
-          `so no unattended pass can clear this entry however many times it is listed. Only the permissive lane ` +
-          `call moves it, and there is deliberately no agent tool for that direction.`,
-      );
-      continue;
-    }
     push(
       "solutionsMissingInstruments",
       title,

@@ -540,6 +540,8 @@ The underlying trace is unconditional: every allowlisted tool invocation is appe
 
 Delivery beats discovery by default: whenever there is code to write, the asking stops. `ost-agent debt` prints what each solution still owes — `untested` (no assumption test at all), `proposed-only` (tests written, none run), or `tested` — plus any result that never said what it left uncovered (see below) — and `ost-agent gate "<solution>"` exits non-zero unless some assumption beneath that solution has recorded a result, so a build step can refuse to start. A test counts as run when it has a `## Results` section or a human moved it to `validated` — and both are written only from outside the agent's tool surface, by `ost-agent result` and `ost-agent promote` respectively. The judgement is deliberately mechanical: it tells you whether *any* assumption was tested, never whether the *riskiest* one was — that stays a human call.
 
+**Coverage is evidence-agnostic.** A solution is *covered* — off the `prose only` count and no longer blocking `done` — when one of its tests says how it will be answered, by any kind of evidence: an `instrument:` command when code can settle the question, the `humans-required` lane when only people can (an interview, a survey, a smoke test, an offer), or a verdict already recorded. A goal that has nothing to do with code can therefore reach `done`: its people-tests wait in `assumptionWork.needsHumans` for their verdicts instead of being reported as unwritten. The build permit is unchanged and still reads instruments alone.
+
 A gate is only passable if results can be recorded, so `ost-agent result` is the human's half:
 
 ```bash
