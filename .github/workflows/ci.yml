@@ -13,9 +13,18 @@ jobs:
     # 30365354275 and 30388964758 both sat in `npm test` indefinitely, the first
     # for over three hours. The cost of a wedge is not just runner minutes: a job
     # that never finishes never publishes its log, so the one artifact needed to
-    # diagnose it is exactly what a hang withholds. Ten minutes is ~50x the
-    # suite's real runtime, so this bounds a hang without failing a slow runner.
-    timeout-minutes: 10
+    # diagnose it is exactly what a hang withholds.
+    #
+    # The bound was ten minutes, sized when that was ~50x the suite's runtime.
+    # It no longer is. Measured 2026-12-28 on two ubuntu-latest runs of the same
+    # suite: run 52389803267 finished in 446s (7.4 min, 74% of the cap), and run
+    # 52396260218 was cancelled at the cap with 234 of 386 files done, every one
+    # of the five slowest files 1.6-2x slower than in the first run (cli/loop:
+    # 94s vs 153s) — a slower runner, not a slower suite. The push run for 5bdcb30
+    # on main was cancelled the same way. Twenty minutes is ~2.7x the measured
+    # green runtime: still a bound on a hang (the wedges above ran for hours),
+    # no longer a coin toss on which runner a pull request draws.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
