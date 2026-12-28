@@ -3221,9 +3221,13 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,371 tests across 385 files, verified 2026-12-28: `npx tsc --noEmit`
+> *Today:* **met** — 5,420 tests across 386 files, verified 2026-12-28: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
-> The newest files are `test/ost/verify-unchanged.test.ts` (a verify whose answer has not
+> The newest file is `test/eval/spec-first.test.ts` (the build loop's spec-first queue: a
+> solution held up only by an unwritten spec is listed with the one file to write, and a
+> written spec mints the ordinary permit only once it is observed red). In that run, in a
+> full clone, the one red file was the conflict-marker hook routes, red identically at
+> `5bdcb30` in the same container. The files before it are `test/ost/verify-unchanged.test.ts` (a verify whose answer has not
 > changed writes nothing, and the build loop's pending list rotates least recently checked
 > first) and `test/ost/compact-instrument-log.test.ts` (the one-time cleanup of the repeats
 > already written keeps every fact the log held). The five files red in that run (conflict-marker hook routes, mutation self-derivation,

@@ -393,7 +393,101 @@ BUILD_COUNT="$(wc -l <"$BUILDABLE" | tr -d ' ')"
 # window; retrying a crashing build every tick is how a loop turns a bug into a bill.
 echo "$NOW" >"$STAMP"
 
-if [ "$BUILD_COUNT" -eq 0 ]; then
+# The stuck-target table, explained where it is used below the candidate loop.
+# Defined here because the spec-first picker keys its own attempts into it too.
+STUCK_THRESHOLD="${OST_BUILD_STUCK_THRESHOLD:-2}"
+STUCK_FILE="$STATE/stuck.txt"
+[ -f "$STUCK_FILE" ] || : >"$STUCK_FILE"
+
+stuck_lookup() {
+  awk -F '\t' -v t="$1" '$1==t{print $2"\t"$3; exit}' "$STUCK_FILE" 2>/dev/null
+}
+
+stuck_clear() {
+  [ -s "$STUCK_FILE" ] || return 0
+  awk -F '\t' -v t="$1" '$1!=t' "$STUCK_FILE" >"$STUCK_FILE.tmp" 2>/dev/null \
+    && mv "$STUCK_FILE.tmp" "$STUCK_FILE" || rm -f "$STUCK_FILE.tmp"
+}
+
+# ---------------------------------------------------------------------------
+# Spec-first: the step that ends the build deadlock.
+#
+# Discovery is told to name a spec that does not exist yet, so a fresh test is
+# observed `no-spec`, and a `no-spec` line is deliberately NOT a red: a missing
+# file fails identically for every question anyone could write on it, so it
+# mints no permit. That rule is right and it stays. What was missing was anyone
+# allowed to write the file. Discovery may write the tree and not the repo; the
+# builder was only ever started on a red permit. So every instrumented test sat
+# at `no-spec`, nothing was buildable, and this loop reported "built nothing"
+# every hour from 2026-09-07 to 2026-12-28 without shipping a line.
+#
+# So when nothing carries a red permit, the loop takes the oldest test held up
+# only by an unwritten spec and has a model write THAT ONE FILE, on a fresh
+# branch off main. Then the shell — never the model — checks that exactly that
+# file changed, commits it, and runs `verify`. Only a spec that fails on an
+# assertion is recorded red, and only that red becomes a permit: the ordinary
+# one, confirmed the ordinary way, built on the same branch by the ordinary
+# build pass. A spec that passes on arrival is refused by verify's first-run
+# green rule, and one that loads nothing is `no-spec` again; either way the
+# attempt is kept on its branch for reading, main is untouched, and the test
+# goes to the back of the queue. Test-first is the point: the spec exists and
+# is observed failing before any code is written against it, and the builder
+# is refused a ship if the spec it was measured against has changed.
+#
+# `spec-first.tsv` remembers which branch holds which spec, so a build that
+# does not ship in the same firing resumes on that branch next time instead of
+# branching off a main that has never seen the spec.
+# ---------------------------------------------------------------------------
+SPEC_FIRST_FILE="$STATE/spec-first.tsv"
+[ -f "$SPEC_FIRST_FILE" ] || : >"$SPEC_FIRST_FILE"
+
+spec_first_lookup() {
+  awk -F '\t' -v s="$1" '$1==s{print; exit}' "$SPEC_FIRST_FILE" 2>/dev/null
+}
+
+spec_first_forget() {
+  [ -s "$SPEC_FIRST_FILE" ] || return 0
+  awk -F '\t' -v s="$1" '$1!=s' "$SPEC_FIRST_FILE" >"$SPEC_FIRST_FILE.tmp" 2>/dev/null \
+    && mv "$SPEC_FIRST_FILE.tmp" "$SPEC_FIRST_FILE" || rm -f "$SPEC_FIRST_FILE.tmp"
+}
+
+SPEC_FIRST_SOL=""
+SPEC_FIRST_TEST=""
+SPEC_FIRST_PATH=""
+SPEC_FIRST_BRANCH=""
+SPEC_FIRST_COMMIT=""
+SPEC_FIRST_AUTHOR_REPORT=""
+SPEC_FIRST_WAITING=0
+SPEC_FIRST_STUCK=0
+
+# Pick the oldest `no-spec` test whose spec this loop has not already failed to
+# write twice with the test unchanged. Keyed "spec-first: <test>" in the stuck
+# table so it can never collide with a solution's own build attempts.
+pick_spec_first() {
+  SPEC_FIRST_LIST="$STATE/spec-first-candidates.txt"
+  node "$CLI" buildable --spec-first --vault . 2>/dev/null >"$SPEC_FIRST_LIST" || : >"$SPEC_FIRST_LIST"
+  while IFS=$'\t' read -r sf_sol sf_test sf_path; do
+    [ -n "$sf_sol" ] && [ -n "$sf_test" ] && [ -n "$sf_path" ] || continue
+    SPEC_FIRST_WAITING=$(( SPEC_FIRST_WAITING + 1 ))
+    [ -z "$SPEC_FIRST_SOL" ] || continue
+    sf_fp="$(git -C "$VAULT_DIR" log -1 --format=%H -- "${sf_test}.md" 2>/dev/null || echo none)"
+    sf_attempts=""
+    sf_prev_fp=""
+    IFS=$'\t' read -r sf_attempts sf_prev_fp < <(stuck_lookup "spec-first: $sf_test") || true
+    case "$sf_attempts" in ''|*[!0-9]*) sf_attempts=0 ;; esac
+    if [ "$sf_attempts" -ge "$STUCK_THRESHOLD" ] && [ "$sf_prev_fp" = "$sf_fp" ]; then
+      SPEC_FIRST_STUCK=$(( SPEC_FIRST_STUCK + 1 ))
+      continue
+    fi
+    SPEC_FIRST_SOL="$sf_sol"
+    SPEC_FIRST_TEST="$sf_test"
+    SPEC_FIRST_PATH="$sf_path"
+  done <"$SPEC_FIRST_LIST"
+}
+
+[ "$BUILD_COUNT" -eq 0 ] && pick_spec_first
+
+if [ "$BUILD_COUNT" -eq 0 ] && [ -z "$SPEC_FIRST_SOL" ]; then
   # ------------------------------------------------------------------------
   # Nothing to build. What this says — and what it deliberately does NOT say.
   #
@@ -418,7 +512,12 @@ if [ "$BUILD_COUNT" -eq 0 ]; then
   UNINSTRUMENTED="$(node "$CLI" debt --vault . 2>/dev/null | grep -oE '[0-9]+ with tests that are prose only' | grep -oE '^[0-9]+' | head -1)"
   UNINSTRUMENTED="${UNINSTRUMENTED:-unknown}"
 
-  if [ "$VERIFIED" -gt 0 ]; then
+  if [ "$SPEC_FIRST_WAITING" -gt 0 ]; then
+    # Every test held up by a missing spec has already had its spec attempted
+    # STUCK_THRESHOLD times with the test unchanged. Not "no action needed":
+    # nothing will move until discovery rewords those tests, so it is named.
+    report "Build loop built nothing. ${SPEC_FIRST_WAITING} test(s) still name a spec nobody has written, and this loop has already tried to write each one ${STUCK_THRESHOLD} times without the test changing in between, so it has stopped spending on them. The loop left a note in the vault inbox saying why. Those tests move again when discovery rewords one, and the loop retries it on the next firing after it changes."
+  elif [ "$VERIFIED" -gt 0 ]; then
     SKIPPED=$(( PENDING_COUNT - VERIFIED ))
     CAP_NOTE=""
     [ "$SKIPPED" -gt 0 ] && CAP_NOTE=" ${SKIPPED} more are queued for the next firing (cap ${VERIFY_CAP} per pass, least recently checked first)."
@@ -509,19 +608,8 @@ fi
 # to the next candidate. A solution only reaches this file at all after a
 # real build attempt failed to ship it, so a healthy queue never touches it.
 # ---------------------------------------------------------------------------
-STUCK_THRESHOLD="${OST_BUILD_STUCK_THRESHOLD:-2}"
-STUCK_FILE="$STATE/stuck.txt"
-[ -f "$STUCK_FILE" ] || : >"$STUCK_FILE"
-
-stuck_lookup() {
-  awk -F '\t' -v t="$1" '$1==t{print $2"\t"$3; exit}' "$STUCK_FILE" 2>/dev/null
-}
-
-stuck_clear() {
-  [ -s "$STUCK_FILE" ] || return 0
-  awk -F '\t' -v t="$1" '$1!=t' "$STUCK_FILE" >"$STUCK_FILE.tmp" 2>/dev/null \
-    && mv "$STUCK_FILE.tmp" "$STUCK_FILE" || rm -f "$STUCK_FILE.tmp"
-}
+# (The threshold, the table and its two helpers are defined above the
+# spec-first picker, which keys its own attempts into the same table.)
 
 TARGET=""
 FALLBACK_STUCK_TARGET=""
@@ -574,6 +662,240 @@ done <"$BUILDABLE"
 # cleared.
 if [ -z "$TARGET" ] && [ -n "$FALLBACK_STUCK_TARGET" ]; then
   TARGET="$FALLBACK_STUCK_TARGET"
+fi
+
+# Every candidate was spent (or there were none): try spec-first before idling.
+if [ -z "$TARGET" ] && [ -z "$SPEC_FIRST_SOL" ] && [ "$BUILD_COUNT" -gt 0 ]; then
+  pick_spec_first
+fi
+
+if [ -z "$TARGET" ] && [ -n "$SPEC_FIRST_SOL" ]; then
+  LINEAGE="$(node "$CLI" lineage "$SPEC_FIRST_SOL" --vault . 2>/dev/null || true)"
+
+  # Branching moves the checkout, so it only happens on a clean one: nothing a
+  # person or an earlier pass left behind is carried onto the spec branch.
+  if [ -n "$(git -C "$OST_AGENT_DIR" status --porcelain 2>/dev/null)" ]; then
+    report "Build loop did not write the missing spec for \"$SPEC_FIRST_TEST\": the repository at $OST_AGENT_DIR has uncommitted changes, and this step only branches from a clean main. No model call was spent. The spec is written on the first firing after that checkout is clean."
+    exit 0
+  fi
+
+  # A spec-writing pass is a model call like any other, so it is charged to the
+  # same window and held by the same reserve.
+  RESERVE_OUT="$(node "$CLI" loop reserve --kind build --claim --vault . 2>&1)"
+  RESERVE_EXIT=$?
+  if [ "$RESERVE_EXIT" -ne 0 ]; then
+    report "Build loop held this firing before writing the missing spec for \"$SPEC_FIRST_TEST\", so no model call was spent. ${RESERVE_OUT} Nothing is required of you; the test stays first in line for the next firing."
+    exit 0
+  fi
+
+  SF_SLUG="$(printf '%s' "$SPEC_FIRST_TEST" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | cut -c1-50)"
+  SPEC_FIRST_BRANCH="spec-first/${SF_SLUG:-test}-$(date -u +%Y%m%d%H%M%S)"
+  if ! git -C "$OST_AGENT_DIR" checkout -q main 2>/dev/null \
+    || ! git -C "$OST_AGENT_DIR" checkout -q -b "$SPEC_FIRST_BRANCH" 2>/dev/null; then
+    report "Build loop did not write the missing spec for \"$SPEC_FIRST_TEST\": it could not make a branch off main in $OST_AGENT_DIR. No model call was spent. Running 'git -C $OST_AGENT_DIR checkout main' by hand shows the reason."
+    exit 0
+  fi
+  SF_BASE="$(git -C "$OST_AGENT_DIR" rev-parse HEAD)"
+
+  SPEC_MCP_CONFIG="$(mktemp "${TMPDIR:-/tmp}/ost-spec-mcp.XXXXXX")"
+  SPEC_PROMPT_FILE="$(mktemp "${TMPDIR:-/tmp}/ost-spec-prompt.XXXXXX")"
+  trap 'rm -f "$SPEC_MCP_CONFIG" "$SPEC_PROMPT_FILE"; rm -rf "$LOCK"' EXIT
+  # No MCP server at all: the two nodes it needs are in the prompt, and a pass
+  # whose only job is one file in the repo has no business near the tree.
+  printf '%s\n' '{"mcpServers":{}}' >"$SPEC_MCP_CONFIG"
+  SPEC_TOOLS="Bash,Read,Edit,Write,Glob,Grep"
+  SPEC_DENIED="NotebookEdit,Skill,Task"
+
+  cat >"$SPEC_PROMPT_FILE" <<SPECPROMPT
+You are the spec-first step of an OST build loop. One assumption test in the tree names a
+spec file that nobody has written. Until it exists, the test cannot fail for a reason that
+has anything to do with its question, so nothing can be built against it. Your whole job
+is to write that one spec, so that the loop can watch it fail.
+
+Code repository: $OST_AGENT_DIR (cwd is the vault, so cd to the repository first)
+Branch: $SPEC_FIRST_BRANCH, made from main by the loop and already checked out. Stay on it.
+The one file you may create: $SPEC_FIRST_PATH
+The command that will judge it: npx vitest run $SPEC_FIRST_PATH
+
+THE TEST (vault node "$SPEC_FIRST_TEST", read only):
+
+$(cat "$VAULT_DIR/${SPEC_FIRST_TEST}.md" 2>/dev/null || printf '(the test node could not be read)')
+
+THE SOLUTION IT TESTS (vault node "$SPEC_FIRST_SOL", read only):
+
+$(cat "$VAULT_DIR/${SPEC_FIRST_SOL}.md" 2>/dev/null || printf '(the solution node could not be read)')
+
+The rules, and the loop checks every one of them after you exit:
+
+1. Write ONLY $SPEC_FIRST_PATH. Do not create, edit or delete any other file in the
+   repository or the vault: no source, no fixtures, no config, no helpers. The loop diffs
+   the branch when you exit and discards an attempt that touched anything else.
+2. Turn the test's threshold into assertions. Assert the behaviour the solution promises,
+   at the bar the test states, so that the spec fails today because that behaviour does not
+   exist yet and passes once it does. Read the code it will exercise first, so the
+   assertions name real modules, real commands and real outputs.
+3. It must fail on an assertion, not on loading. Import only modules that already exist,
+   and reach the missing behaviour through entry points that exist today (run the CLI,
+   call an existing function, read what it writes) and assert on what comes back. A spec
+   that cannot load or collects no test measures nothing, and the loop discards it.
+4. It must fail today. Run 'npx vitest run $SPEC_FIRST_PATH' and confirm it exits non-zero
+   with a failed assertion whose message says what is missing. A spec that passes today is
+   refused: it cannot tell a builder when the work is done.
+5. Keep it small and honest: the fewest cases that settle the threshold. Do not lower the
+   bar so the spec is easy to pass later, and do not pin an implementation the solution
+   does not require.
+6. If the threshold cannot be put as an assertion against this repository at all, because
+   it asks about people, money or the world outside the code, write nothing and say so in
+   the report. That is a finding, not a failure.
+7. Do not commit, push, open a pull request, or run 'ost-agent verify'. The loop commits
+   the file and runs the instrument itself: an observation you could write is a permit you
+   granted yourself.
+
+FINALLY, write a report of at most 60 words to $REPORT, one plain-text paragraph with no
+markdown: what the spec asserts and why it fails today, or why no honest spec could be
+written. Use the Write tool for that file.
+SPECPROMPT
+
+  report "Build loop started writing the missing spec for \"$SPEC_FIRST_TEST\" but did not finish: the pass was interrupted before it could report. Check the log."
+
+  claude -p "$(cat "$SPEC_PROMPT_FILE")" \
+    --mcp-config "$SPEC_MCP_CONFIG" \
+    --strict-mcp-config \
+    --allowedTools "$SPEC_TOOLS" \
+    --disallowedTools "$SPEC_DENIED" \
+    --output-format text
+  SF_EXIT=$?
+  rm -f "$SPEC_MCP_CONFIG" "$SPEC_PROMPT_FILE"
+  SPEC_FIRST_AUTHOR_REPORT="$(cat "$REPORT" 2>/dev/null)"
+
+  # What changed is read off git, never off what the pass says it did.
+  SF_FAIL=""
+  if [ "$SF_EXIT" -ne 0 ]; then
+    SF_FAIL="the spec-writing pass exited $SF_EXIT"
+  elif [ "$(git -C "$OST_AGENT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)" != "$SPEC_FIRST_BRANCH" ]; then
+    SF_FAIL="the spec-writing pass left the repository on another branch"
+  else
+    SF_TOUCHED="$( { git -C "$OST_AGENT_DIR" diff --name-only "$SF_BASE" HEAD 2>/dev/null
+      git -C "$OST_AGENT_DIR" status --porcelain --untracked-files=all 2>/dev/null | cut -c4-; } | sort -u | grep -v '^$')"
+    if [ -z "$SF_TOUCHED" ]; then
+      SF_FAIL="no spec was written"
+    elif [ "$SF_TOUCHED" != "$SPEC_FIRST_PATH" ]; then
+      SF_FAIL="the pass changed more than $SPEC_FIRST_PATH ($(printf '%s' "$SF_TOUCHED" | tr '\n' ' '))"
+    fi
+  fi
+
+  if [ -z "$SF_FAIL" ] && [ -n "$(git -C "$OST_AGENT_DIR" status --porcelain 2>/dev/null)" ]; then
+    git -C "$OST_AGENT_DIR" add -- "$SPEC_FIRST_PATH" >/dev/null 2>&1 \
+      && git -C "$OST_AGENT_DIR" commit -q \
+        -m "test: write the failing spec for \"$SPEC_FIRST_TEST\"" \
+        -m "Written by the build loop's spec-first step. The loop runs it before any code is written, and only a failed assertion is recorded as the red a build may start from." \
+        >/dev/null 2>&1 \
+      || SF_FAIL="the spec could not be committed"
+  fi
+
+  if [ -z "$SF_FAIL" ]; then
+    SPEC_FIRST_COMMIT="$(git -C "$OST_AGENT_DIR" rev-parse HEAD)"
+    # The observation that decides everything, made in the shell like every other.
+    if SF_VERIFY="$(node "$CLI" verify "$SPEC_FIRST_TEST" --repo "$OST_AGENT_DIR" --vault . 2>&1)"; then
+      case "$SF_VERIFY" in
+        *"**red**"*) : ;;
+        *) SF_FAIL="the spec measured nothing when the loop ran it: $(printf '%s\n' "$SF_VERIFY" | head -1)" ;;
+      esac
+    else
+      SF_FAIL="the spec passes against the repository today, so it cannot tell a builder when the work is done"
+    fi
+    git -C "$VAULT_DIR" add -- "${SPEC_FIRST_TEST}.md" >/dev/null 2>&1 || true
+    if [ -n "$(git -C "$VAULT_DIR" diff --cached --name-only 2>/dev/null)" ]; then
+      git -C "$VAULT_DIR" -c user.name="ost-build-loop" -c user.email="build@localhost" \
+        commit -q -m "chore(instruments): record the spec-first observation for ${SPEC_FIRST_TEST}" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  if [ -n "$SF_FAIL" ]; then
+    SPEC_FIRST_COMMIT=""
+    # Keep the attempt on its own branch for whoever wants to read it, and give
+    # the checkout back on main. Nothing is deleted.
+    if [ "$(git -C "$OST_AGENT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "$SPEC_FIRST_BRANCH" ] \
+      && [ -n "$(git -C "$OST_AGENT_DIR" status --porcelain 2>/dev/null)" ]; then
+      git -C "$OST_AGENT_DIR" add -A >/dev/null 2>&1 \
+        && git -C "$OST_AGENT_DIR" commit -q -m "chore: keep a spec-first attempt the build loop refused" >/dev/null 2>&1 || true
+    fi
+    git -C "$OST_AGENT_DIR" checkout -q main >/dev/null 2>&1 || true
+
+    # Same circuit breaker as a build: counted against the test node as it is
+    # NOW, after this firing's own observation, so a refusal that wrote a line
+    # does not read as discovery having changed the test.
+    SF_FP="$(git -C "$VAULT_DIR" log -1 --format=%H -- "${SPEC_FIRST_TEST}.md" 2>/dev/null || echo none)"
+    SF_PREV_ATTEMPTS=""
+    SF_PREV_FP=""
+    IFS=$'\t' read -r SF_PREV_ATTEMPTS SF_PREV_FP < <(stuck_lookup "spec-first: $SPEC_FIRST_TEST") || true
+    case "$SF_PREV_ATTEMPTS" in ''|*[!0-9]*) SF_PREV_ATTEMPTS=0 ;; esac
+    if [ "$SF_PREV_FP" = "$SF_FP" ]; then SF_ATTEMPTS=$(( SF_PREV_ATTEMPTS + 1 )); else SF_ATTEMPTS=1; fi
+    stuck_clear "spec-first: $SPEC_FIRST_TEST"
+    printf '%s\t%s\t%s\n' "spec-first: $SPEC_FIRST_TEST" "$SF_ATTEMPTS" "$SF_FP" >>"$STUCK_FILE"
+
+    if [ "$SF_ATTEMPTS" -eq "$STUCK_THRESHOLD" ]; then
+      # Once, on crossing the threshold: a plain inbox note for discovery's next
+      # ingest, written by the shell exactly as the build breaker writes its own.
+      INBOX_DIR="$VAULT_DIR/.ost-agent/inbox"
+      mkdir -p "$INBOX_DIR"
+      INBOX_FILE="$INBOX_DIR/$(date -u +%Y-%m-%d)-spec-first-stuck-$(printf '%s' "$SF_SLUG" | cut -c1-60).md"
+      if [ ! -e "$INBOX_FILE" ]; then
+        {
+          printf '# Build note: no usable spec could be written for "%s" after %s attempt(s)\n\n' "$SPEC_FIRST_TEST" "$SF_ATTEMPTS"
+          printf 'Source: build loop, automated, %s. Evidence class: observed (what git and the instrument showed, not what the model reported).\n\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          printf 'The build loop tried to write the spec this test names (%s) and refused the result each time. Latest reason: %s.\n\n' "$SPEC_FIRST_PATH" "$SF_FAIL"
+          printf 'Most recent report from the spec-writing pass:\n\n%s\n\n' "$SPEC_FIRST_AUTHOR_REPORT"
+          printf 'For discovery or a human to decide: whether the threshold can be stated as an assertion against the repository, or whether this test belongs in the humans-required lane. The loop will not try again until this test node changes.\n'
+        } >"$INBOX_FILE"
+        git -C "$VAULT_DIR" add -- ".ost-agent/inbox/$(basename "$INBOX_FILE")" >/dev/null 2>&1 || true
+        if [ -n "$(git -C "$VAULT_DIR" diff --cached --name-only 2>/dev/null)" ]; then
+          git -C "$VAULT_DIR" -c user.name="ost-build-loop" -c user.email="build@localhost" \
+            commit -q -m "chore(inbox): flag \"${SPEC_FIRST_TEST}\" after ${SF_ATTEMPTS} refused spec attempts" >/dev/null 2>&1 || true
+        fi
+      fi
+    fi
+
+    report "Build loop tried to write the missing spec for \"$SPEC_FIRST_TEST\" and kept none of it: ${SF_FAIL}. The attempt is left on branch $SPEC_FIRST_BRANCH for reading and main is untouched. Nothing is required of you; the test goes to the back of the queue and the next one is tried on the following firing. ${SPEC_FIRST_AUTHOR_REPORT}"
+    prefix_lineage
+    exit 0
+  fi
+
+  # The red is a real permit now. Confirm it the way every target is confirmed,
+  # against the branch it was observed on, before a build is spent on it.
+  printf '%s\t%s\t%s\t%s\t%s\n' "$SPEC_FIRST_SOL" "$SPEC_FIRST_TEST" "$SPEC_FIRST_PATH" "$SPEC_FIRST_BRANCH" "$SPEC_FIRST_COMMIT" >>"$SPEC_FIRST_FILE"
+  stuck_clear "spec-first: $SPEC_FIRST_TEST"
+  PERMIT_OUT="$(node "$CLI" buildable "$SPEC_FIRST_SOL" --vault . --repo "$OST_AGENT_DIR" 2>&1)"
+  case "$PERMIT_OUT" in
+    *"buildable: CLEARED"*) TARGET="$SPEC_FIRST_SOL" ;;
+    *)
+      report "Build loop wrote the missing spec for \"$SPEC_FIRST_TEST\" on branch $SPEC_FIRST_BRANCH and recorded it red, but the permit did not clear when it was re-checked: ${PERMIT_OUT} No build was attempted. Nothing is required of you; the branch is resumed when the permit clears."
+      prefix_lineage
+      exit 0
+      ;;
+  esac
+fi
+
+# A build that did not ship in the firing that wrote its spec resumes on the
+# branch that holds the spec, instead of branching off a main that never saw it.
+if [ -n "$TARGET" ] && [ -z "$SPEC_FIRST_COMMIT" ]; then
+  SF_ENTRY="$(spec_first_lookup "$TARGET")"
+  if [ -n "$SF_ENTRY" ]; then
+    IFS=$'\t' read -r _sf_sol sf_test sf_path sf_branch sf_commit <<<"$SF_ENTRY"
+    if ! git -C "$OST_AGENT_DIR" merge-base --is-ancestor "$sf_commit" "$sf_branch" 2>/dev/null; then
+      # The branch is gone or no longer carries the spec: build as usual.
+      spec_first_forget "$TARGET"
+    elif [ "$(git -C "$OST_AGENT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "$sf_branch" ] \
+      || git -C "$OST_AGENT_DIR" checkout -q "$sf_branch" >/dev/null 2>&1; then
+      SPEC_FIRST_TEST="$sf_test"
+      SPEC_FIRST_PATH="$sf_path"
+      SPEC_FIRST_BRANCH="$sf_branch"
+      SPEC_FIRST_COMMIT="$sf_commit"
+    else
+      report "Build loop did not build \"$TARGET\": its spec is on branch $sf_branch and the loop could not check that branch out in $OST_AGENT_DIR, which usually means uncommitted changes are in the way. No model call was spent."
+      exit 0
+    fi
+  fi
 fi
 
 if [ -z "$TARGET" ]; then
@@ -662,6 +984,20 @@ DENIED="mcp__ost-agent__ost_annotate,mcp__ost-agent__ost_append_to_node,mcp__ost
 # A plain redirect is not parsed that way, so prose can be prose.
 PROMPT_FILE="$(mktemp "${TMPDIR:-/tmp}/ost-build-prompt.XXXXXX")"
 
+# Where the builder works. A spec-first target already has its branch, and the
+# spec on it is the definition of done: the builder is told so, and the shell
+# checks it after the build rather than trusting that it listened.
+BRANCH_STEP="Branch off main;
+   never commit to main directly."
+if [ -n "$SPEC_FIRST_COMMIT" ]; then
+  BRANCH_STEP="Work on the branch already checked
+   out, $SPEC_FIRST_BRANCH: do not branch again, and never commit to main directly. Its
+   first commit is the spec this build is measured against, $SPEC_FIRST_PATH, written by the
+   loop's spec-first step and observed red by the loop before you started. Do not edit, move
+   or delete that file. The loop checks it is unchanged before it ships anything, and it
+   will not ship a build whose spec moved."
+fi
+
 # The corrections this workspace has already been given, read before the prompt is
 # composed so they reach the session ahead of its first tool call.
 #
@@ -746,8 +1082,7 @@ Work in the code repository. cwd is the vault, so cd to the repo first.
      code it was supposed to judge is the one outcome this loop cannot survive.
    A red instrument says the work is defined, never that it was worth doing. If that is the
    only permit this target holds, say so in your report.
-2. Build it, following the repository's CLAUDE.md and CONTRIBUTING.md. Branch off main;
-   never commit to main directly.
+2. Build it, following the repository's CLAUDE.md and CONTRIBUTING.md. $BRANCH_STEP
 3. Run the gates before pushing: 'npx tsc --noEmit' must exit 0 and 'npx vitest run' must
    be green. If you changed anything under src/, run 'npm run bundle' and commit
    dist/ost-agent.mjs. If you changed src/knowledge/ruleset.ts, run 'npm run gen:skill'
@@ -825,7 +1160,23 @@ fi
 # A build the model called finished whose instrument is still red is the most
 # useful thing this loop can find, so it is reported rather than smoothed over.
 # ---------------------------------------------------------------------------
-TARGET_TEST="$(node "$CLI" buildable "$TARGET" --vault . 2>/dev/null | grep -oE '"[^"]+" is red' | head -1 | sed 's/" is red//; s/^"//')"
+# The spec guard, for a spec-first target. It runs BEFORE the postflight
+# observation on purpose: a build that edited its own spec into passing would
+# otherwise be recorded green, which is the one outcome test-first exists to
+# make impossible. Checked against the commit and against the working tree.
+SPEC_GUARD=""
+if [ -n "$SPEC_FIRST_COMMIT" ]; then
+  if ! git -C "$OST_AGENT_DIR" merge-base --is-ancestor "$SPEC_FIRST_COMMIT" HEAD 2>/dev/null; then
+    SPEC_GUARD="the branch left checked out does not contain the spec commit, so this build was not measured against the spec the loop observed red"
+  elif ! git -C "$OST_AGENT_DIR" diff --quiet "$SPEC_FIRST_COMMIT" HEAD -- "$SPEC_FIRST_PATH" 2>/dev/null \
+    || ! git -C "$OST_AGENT_DIR" diff --quiet "$SPEC_FIRST_COMMIT" -- "$SPEC_FIRST_PATH" 2>/dev/null; then
+    SPEC_GUARD="the build changed $SPEC_FIRST_PATH, the spec it was being measured against"
+  fi
+fi
+
+TARGET_TEST=""
+[ -n "$SPEC_GUARD" ] \
+  || TARGET_TEST="$(node "$CLI" buildable "$TARGET" --vault . 2>/dev/null | grep -oE '"[^"]+" is red' | head -1 | sed 's/" is red//; s/^"//')"
 if [ -n "$TARGET_TEST" ]; then
   if VERIFY_OUT="$(node "$CLI" verify "$TARGET_TEST" --repo "$OST_AGENT_DIR" --vault . 2>&1)"; then
     case "$VERIFY_OUT" in
@@ -869,8 +1220,13 @@ fi
 # model left main checked out). Exit 1 means a gate went red — that is a finding
 # about the code, and it is appended to the report rather than smoothed over.
 # ---------------------------------------------------------------------------
-SHIP_OUT="$(node "$CLI" ship --repo "$OST_AGENT_DIR" 2>&1)"
-SHIP_EXIT=$?
+if [ -n "$SPEC_GUARD" ]; then
+  SHIP_OUT="not shipped: $SPEC_GUARD"
+  SHIP_EXIT=20
+else
+  SHIP_OUT="$(node "$CLI" ship --repo "$OST_AGENT_DIR" 2>&1)"
+  SHIP_EXIT=$?
+fi
 printf '%s\n' "$SHIP_OUT"
 case "$SHIP_EXIT" in
   0) SHIP_NOTE="$(printf '%s' "$SHIP_OUT" | grep -E '^shipped ' | head -1)" ;;
@@ -880,6 +1236,9 @@ esac
 # Appended, never substituted: the model's report is evidence, and a disagreement
 # between "I verified the gates" and what the gates just did is the finding.
 printf '%s\n' "$(cat "$REPORT" 2>/dev/null) [Loop ship: ${SHIP_NOTE}]" >"$REPORT"
+if [ -n "$SPEC_FIRST_AUTHOR_REPORT" ]; then
+  printf '%s\n' "$(cat "$REPORT" 2>/dev/null) [Spec first: the loop wrote $SPEC_FIRST_PATH and observed it red before this build. ${SPEC_FIRST_AUTHOR_REPORT}]" >"$REPORT"
+fi
 
 # ---------------------------------------------------------------------------
 # Stuck-target bookkeeping — continues the circuit breaker set up before the
@@ -891,6 +1250,7 @@ printf '%s\n' "$(cat "$REPORT" 2>/dev/null) [Loop ship: ${SHIP_NOTE}]" >"$REPORT
 # ---------------------------------------------------------------------------
 if [ "$SHIP_EXIT" -eq 0 ]; then
   stuck_clear "$TARGET"
+  spec_first_forget "$TARGET"
 else
   TARGET_FP="$(git -C "$VAULT_DIR" log -1 --format=%H -- "${TARGET}.md" 2>/dev/null || echo none)"
   PREV_ATTEMPTS=""

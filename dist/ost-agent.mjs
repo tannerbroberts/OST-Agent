@@ -46261,6 +46261,9 @@ function currentObservations(node2) {
 function observedRed(node2) {
   return currentObservations(node2).some((l) => /\*\*red\*\*/i.test(l));
 }
+function observedNoSpec(node2) {
+  return currentObservations(node2).some((l) => /\*\*no-spec\*\*/i.test(l));
+}
 function observedGreen(node2) {
   return currentObservations(node2).some((l) => /\*\*green\*\*/i.test(l));
 }
@@ -48259,6 +48262,43 @@ function testsAwaitingVerification(tree) {
     out.push(n.title);
   }
   return out;
+}
+function specFirstCandidates(tree) {
+  const index = indexByTitle(tree);
+  const out = [];
+  for (const n of tree) {
+    if (n.layer !== "Solution") continue;
+    if (n.status === "deferred") continue;
+    if (trustsShippedStatus(n)) continue;
+    const tests = testsUnder(index, n).map((t2) => t2.test);
+    if (tests.some((t2) => nodeInstrument(t2) && (observedRed(t2) || observedGreen(t2)))) continue;
+    for (const t2 of tests) {
+      if (t2.lane === CAUTIOUS_LANE) continue;
+      const instrument = nodeInstrument(t2);
+      if (!instrument) continue;
+      if (!observedNoSpec(t2)) continue;
+      out.push({
+        solution: n.title,
+        test: t2.title,
+        instrument: instrument.command,
+        specPath: instrument.target,
+        firstNoSpec: firstNoSpecDay(t2, instrument.command)
+      });
+      break;
+    }
+  }
+  return out.map((c3, i2) => ({ c: c3, i: i2 })).sort((a, b2) => dayKey(a.c.firstNoSpec).localeCompare(dayKey(b2.c.firstNoSpec)) || a.i - b2.i).map(({ c: c3 }) => c3);
+}
+function dayKey(day2) {
+  return day2 || "9999-99-99";
+}
+function firstNoSpecDay(test, command) {
+  for (const line of instrumentLog(test)) {
+    if (!line.includes(`\`${command}\``)) continue;
+    if (!/\*\*no-spec\*\*/i.test(line)) continue;
+    return /^- (\d{4}-\d{2}-\d{2})/.exec(line)?.[1] ?? "";
+  }
+  return "";
 }
 function solutionsMissingInstruments(tree) {
   const index = indexByTitle(tree);
@@ -73298,49 +73338,58 @@ program2.command("verify").description("run an assumption test's instrument and 
   }
 });
 program2.command("buildable").description("may work start on this solution, and against what definition of done? (exits non-zero when not)").argument("[solution]", "title of the Solution node; omit to list every buildable solution").option("--vault <dir>", VAULT_OPTION_HELP).option("--pending", "instead list the tests that declare an instrument nobody has run yet").option(
+  "--spec-first",
+  "instead list the solutions held up only by an unwritten spec, oldest first, as `<solution>\\t<test>\\t<spec path>`"
+).option(
   "--checked-log <file>",
   "with --pending: order the list least recently checked first, from this file of `<epoch>\\t<title>` lines"
 ).option(
   "--repo <dir>",
   "re-run the instrument against this repository before clearing, and refuse the permit if it passes today (records nothing \u2014 that is `ost-agent verify`)"
-).action((solution, opts) => {
-  const ctx = buildPassContext(opts.vault);
-  const tree = ctx.vault.readTree();
-  if (opts.pending) {
-    let pending = testsAwaitingVerification(tree);
-    if (opts.checkedLog) {
-      let text2 = "";
-      try {
-        text2 = fs93.readFileSync(opts.checkedLog, "utf8");
-      } catch {
-        text2 = "";
-      }
-      pending = orderLeastRecentlyChecked(pending, parseCheckedLog(text2));
-    }
-    for (const t2 of pending) console.log(t2);
-    return;
-  }
-  if (!solution) {
-    const load = readResourceManifest(opts.vault);
-    const order = rankBuildableWork(tree, load.manifest, load.problem);
-    if (order.ranked.length === 0) {
-      console.error("nothing is buildable: no solution carries an instrument that has been observed red.");
-      console.error("  `ost-agent debt` says which solutions still owe a test; a test owes an `instrument:` field.");
+).action(
+  (solution, opts) => {
+    const ctx = buildPassContext(opts.vault);
+    const tree = ctx.vault.readTree();
+    if (opts.specFirst) {
+      for (const c3 of specFirstCandidates(tree)) console.log(`${c3.solution}	${c3.test}	${c3.specPath}`);
       return;
     }
-    for (const line of formatPriorityOrder(order).split("\n")) console.error(line);
-    for (const r2 of order.ranked) console.log(r2.solution);
-    return;
+    if (opts.pending) {
+      let pending = testsAwaitingVerification(tree);
+      if (opts.checkedLog) {
+        let text2 = "";
+        try {
+          text2 = fs93.readFileSync(opts.checkedLog, "utf8");
+        } catch {
+          text2 = "";
+        }
+        pending = orderLeastRecentlyChecked(pending, parseCheckedLog(text2));
+      }
+      for (const t2 of pending) console.log(t2);
+      return;
+    }
+    if (!solution) {
+      const load = readResourceManifest(opts.vault);
+      const order = rankBuildableWork(tree, load.manifest, load.problem);
+      if (order.ranked.length === 0) {
+        console.error("nothing is buildable: no solution carries an instrument that has been observed red.");
+        console.error("  `ost-agent debt` says which solutions still owe a test; a test owes an `instrument:` field.");
+        return;
+      }
+      for (const line of formatPriorityOrder(order).split("\n")) console.error(line);
+      for (const r2 of order.ranked) console.log(r2.solution);
+      return;
+    }
+    const recorded = buildPermit(tree, solution);
+    const permit = opts.repo ? confirmPermit(recorded, opts.repo) : recorded;
+    if (permit.cleared) {
+      console.log(`buildable: CLEARED \u2014 ${permit.reason}`);
+      return;
+    }
+    console.error(`buildable: ${permit.spent ? "SPENT" : "BLOCKED"} \u2014 ${permit.reason}`);
+    process.exitCode = 1;
   }
-  const recorded = buildPermit(tree, solution);
-  const permit = opts.repo ? confirmPermit(recorded, opts.repo) : recorded;
-  if (permit.cleared) {
-    console.log(`buildable: CLEARED \u2014 ${permit.reason}`);
-    return;
-  }
-  console.error(`buildable: ${permit.spent ? "SPENT" : "BLOCKED"} \u2014 ${permit.reason}`);
-  process.exitCode = 1;
-});
+);
 program2.command("peer-census").description(
   "dry-run a peer exchange: merge another operator's vault into a scratch copy of this one and count the conflicts a person has to settle"
 ).requiredOption("--peer <dir>", "the peer's vault \u2014 any path a `git fetch` can reach; never written to").option("--vault <dir>", VAULT_OPTION_HELP).option("--scratch <dir>", "where to run the dry merge (default: a fresh temp directory, left in place)").option("--peer-ref <ref>", "which of the peer's refs to exchange", "HEAD").option("--vault-ref <ref>", "which of your own refs to exchange", "HEAD").option(
