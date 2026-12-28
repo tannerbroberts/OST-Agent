@@ -127,6 +127,7 @@ import { recordOutcomeSignal, SIGNAL_VERDICTS, type SignalVerdict } from "../ost
 import { verifyInstrument } from "../ost/instrument.js";
 import { titlesMatch } from "../ost/sanitize.js";
 import { buildableSolutions, buildPermit, confirmPermit, testsAwaitingVerification } from "../eval/buildable.js";
+import { orderLeastRecentlyChecked, parseCheckedLog } from "../eval/verify-rotation.js";
 import { applyCritic, criticPass, renderCritic } from "../eval/critic.js";
 import { renderPanel, runPanel } from "../eval/judge-panel.js";
 import { renderScore, scoreTree } from "../eval/golden-set.js";
@@ -1823,6 +1824,12 @@ program
       process.exitCode = 1;
       return;
     }
+    if (outcome.unchanged) {
+      // Said in words the build loop can count, and with the earlier line so the
+      // reader still sees the observation it stands on.
+      console.log(`unchanged on "${test}" — same as the last recorded run, so nothing was written: ${outcome.line}`);
+      return;
+    }
     console.log(`observed on "${test}": ${outcome.line}`);
     if (outcome.run.observation === "red") {
       console.log("  RED — this is a build permit: the command fails today and passes when the solution is built.");
@@ -1839,17 +1846,33 @@ program
   .option("--vault <dir>", VAULT_OPTION_HELP)
   .option("--pending", "instead list the tests that declare an instrument nobody has run yet")
   .option(
+    "--checked-log <file>",
+    "with --pending: order the list least recently checked first, from this file of `<epoch>\\t<title>` lines",
+  )
+  .option(
     "--repo <dir>",
     "re-run the instrument against this repository before clearing, and refuse the permit if it passes today " +
       "(records nothing — that is `ost-agent verify`)",
   )
-  .action((solution: string | undefined, opts: { vault: string; pending?: boolean; repo?: string }) => {
+  .action((solution: string | undefined, opts: { vault: string; pending?: boolean; repo?: string; checkedLog?: string }) => {
     const ctx = buildPassContext(opts.vault);
     const tree = ctx.vault.readTree();
     if (opts.pending) {
       // One title per line and nothing else: this is the list an unattended loop
       // reads to decide what to go run, so it is parsed far more often than read.
-      for (const t of testsAwaitingVerification(tree)) console.log(t);
+      let pending = testsAwaitingVerification(tree);
+      if (opts.checkedLog) {
+        // A missing or unreadable log is a loop that has not checked anything
+        // yet, which is tree order — the same list it would have got before.
+        let text = "";
+        try {
+          text = fs.readFileSync(opts.checkedLog, "utf8");
+        } catch {
+          text = "";
+        }
+        pending = orderLeastRecentlyChecked(pending, parseCheckedLog(text));
+      }
+      for (const t of pending) console.log(t);
       return;
     }
     if (!solution) {

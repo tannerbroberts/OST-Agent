@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The build loop stops writing the same instrument observation every hour, and checks every
+  pending test in turn instead of the same first eight.** `ost-agent verify` now writes nothing
+  when its answer reads exactly like the last recorded observation of the same command, and says
+  `unchanged on "…"` instead; the node file is untouched, so the loop has nothing to commit. Before
+  this, a test waiting on a spec gained one identical `no-spec` line an hour: in the meta vault, 37
+  nodes held 24,630 such lines and eight of them weighed 570 to 690 KB. The verify cap took the
+  pending list in tree order, so those eight were the only tests ever checked; `buildable --pending
+  --checked-log FILE` now orders it least recently checked first, and `build-pass.sh` keeps that
+  file in its state directory, outside the vault. `scripts/compact-instrument-logs.ts` is the
+  one-time cleanup for logs already written: it keeps the first line of each run of identical
+  answers byte-for-byte, notes how many repeats it stood for and the last date, and leaves any node
+  carrying a re-arm ruling alone because withholding counts lines.
+
 - **An unattended pass now runs the compute-only lane and drafts what it found — the clause
   the lane model shipped the vocabulary for two releases ago and deliberately left unbuilt.**
   `ost-agent compute-lane --repo DIR` executes every assumption test labelled `compute-only`

@@ -3221,9 +3221,15 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,382 tests across 383 files, verified 2026-09-07: `npx tsc --noEmit`
+> *Today:* **met** — 5,371 tests across 385 files, verified 2026-12-28: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
-> The file added is `test/ost/underserved-excludes-deferred.test.ts`, the instrument for
+> The newest files are `test/ost/verify-unchanged.test.ts` (a verify whose answer has not
+> changed writes nothing, and the build loop's pending list rotates least recently checked
+> first) and `test/ost/compact-instrument-log.test.ts` (the one-time cleanup of the repeats
+> already written keeps every fact the log held). The five files red in that run (conflict-marker hook routes, mutation self-derivation,
+> refusal preconditions, committed capability profile, symbol index) were red identically at
+> `e41fec8` in the same shallow clone, so they describe the checkout rather than the change.
+> The file added before it is `test/ost/underserved-excludes-deferred.test.ts`, the instrument for
 > "Withhold deferred opportunities from the under-served count", beneath "A retired
 > opportunity is still counted as needing solutions". The node's claim reproduced exactly —
 > a `status: deferred` Opportunity short of `min` was reported in `underservedOpportunities`
