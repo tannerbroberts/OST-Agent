@@ -1759,8 +1759,9 @@ export function computeNextWork(
   if (scopedMissingAssumptions.length) parts.push(`${scopedMissingAssumptions.length} solution(s) with no assumption test → surface #AssumptionTest nodes`);
   if (allSolutionsMissingInstruments.length)
     parts.push(
-      `${allSolutionsMissingInstruments.length} solution(s) whose tests are prose only → declare an \`instrument:\` ` +
-        `(one spec file that fails today and passes when the solution is built)`,
+      `${allSolutionsMissingInstruments.length} solution(s) whose tests are prose only → give one test a way to be answered: ` +
+        `an \`instrument:\` (one spec file that fails today and passes when the solution is built) when code can settle it, ` +
+        `or \`ost_flag_humans_required\` when only people can (an interview, a survey, a smoke test)`,
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) → annotate (never delete)`);
   if (scopedOpenUnknowns.length)

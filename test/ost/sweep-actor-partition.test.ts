@@ -98,8 +98,8 @@ function seedVault(v: Vault): void {
   v.createNode({ title: bare, layer: "Solution", evidence: "assertion", body: "x", tags: [], links: [] });
   v.linkNodes(opportunity, bare);
 
-  // Prose-only tests, all of them beyond compute's reach: `ost_set_instrument`
-  // refuses this combination, so no unattended pass can ever clear the entry.
+  // A solution whose only test is humans-required: a person is the measurement,
+  // so the solution is covered and the test waits for that person.
   const humanOnlySolution = "Interview the ten who left";
   v.createNode({ title: humanOnlySolution, layer: "Solution", evidence: "assertion", body: "x", tags: [], links: [] });
   v.linkNodes(opportunity, humanOnlySolution);
@@ -271,21 +271,22 @@ describe("the fourth bucket is the finding, and every entry in it names a reason
 });
 
 describe("the split is read off the surfaces, never asserted", () => {
-  test("a solution whose every test is humans-required is a person's, not the unattended pass's", () => {
+  test("a solution whose every test is humans-required is covered, and its test waits for a person", () => {
     const { work, partition } = sweep();
-    // The sweep lists both solutions as owing an instrument, undifferentiated.
-    expect(work.solutionsMissingInstruments).toContain("Interview the ten who left");
+    // A person is the measurement, which is an answer: the solution no longer
+    // owes a command `ost_set_instrument` would refuse to attach. Its test is a
+    // person's queue item instead.
+    expect(work.solutionsMissingInstruments).not.toContain("Interview the ten who left");
     expect(work.solutionsMissingInstruments).toContain("Replay the churn cohort");
 
     const rows = rowsFrom(partition, "solutionsMissingInstruments");
-    const refused = rows.find((r) => r.item === "Interview the ten who left");
-    const writable = rows.find((r) => r.item === "Replay the churn cohort");
+    expect(rows.find((r) => r.item === "Replay the churn cohort")?.actor).toBe("unattended");
+    expect(rows.some((r) => r.actor === "human-only")).toBe(false);
 
-    // `ost_set_instrument` refuses a humans-required test, so an unattended pass
-    // asked for this one is asked for a write the boundary is built to reject.
-    expect(refused?.actor).toBe("human-only");
-    expect(refused?.reason).toContain("humans-required");
-    expect(writable?.actor).toBe("unattended");
+    const waiting = rowsFrom(partition, "assumptionWork.needsHumans").find(
+      (r) => r.item === "Ten leavers name the same missing thing",
+    );
+    expect(waiting?.actor).toBe("human-only");
   });
 
   test("a compute-only test is the attended session's, because recording a result is off every tool surface", () => {

@@ -48300,6 +48300,11 @@ function firstNoSpecDay(test, command) {
   }
   return "";
 }
+function testNamesItsAnswer(test) {
+  if (nodeInstrument(test)) return true;
+  if (test.lane === CAUTIOUS_LANE) return true;
+  return hasRecordedResult(test);
+}
 function solutionsMissingInstruments(tree) {
   const index = indexByTitle(tree);
   const out = [];
@@ -48309,7 +48314,7 @@ function solutionsMissingInstruments(tree) {
     if (trustsShippedStatus(n)) continue;
     const tests = testsUnder(index, n);
     if (tests.length === 0) continue;
-    if (tests.some((t2) => nodeInstrument(t2.test))) continue;
+    if (tests.some((t2) => testNamesItsAnswer(t2.test))) continue;
     out.push(n.title);
   }
   return out;
@@ -49216,7 +49221,7 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
   if (scopedMissingAssumptions.length) parts.push(`${scopedMissingAssumptions.length} solution(s) with no assumption test \u2192 surface #AssumptionTest nodes`);
   if (allSolutionsMissingInstruments.length)
     parts.push(
-      `${allSolutionsMissingInstruments.length} solution(s) whose tests are prose only \u2192 declare an \`instrument:\` (one spec file that fails today and passes when the solution is built)`
+      `${allSolutionsMissingInstruments.length} solution(s) whose tests are prose only \u2192 give one test a way to be answered: an \`instrument:\` (one spec file that fails today and passes when the solution is built) when code can settle it, or \`ost_flag_humans_required\` when only people can (an interview, a survey, a smoke test)`
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) \u2192 annotate (never delete)`);
   if (scopedOpenUnknowns.length)
@@ -58715,11 +58720,6 @@ var DONE_BLOCKING_LISTS = Object.freeze([
   "solutionsMissingInstruments",
   "hygieneIssues"
 ]);
-function everyTestBeyondCompute(solution, index) {
-  const tests = resolveTestsUnderSolution(solution, index);
-  if (tests.length === 0) return false;
-  return tests.every((t2) => t2.test.lane === CAUTIOUS_LANE);
-}
 function partitionSweepByActor(work, tree) {
   const index = new Map(tree.map((n) => [n.title, n]));
   const items = [];
@@ -58765,17 +58765,6 @@ function partitionSweepByActor(work, tree) {
     );
   }
   for (const title of work.solutionsMissingInstruments) {
-    const solution = index.get(title);
-    if (solution && everyTestBeyondCompute(solution, index)) {
-      push(
-        "solutionsMissingInstruments",
-        title,
-        "human-only",
-        `ost-agent lane "<test>" --set compute-only`,
-        `every test beneath it is labelled ${CAUTIOUS_LANE}, and ost_set_instrument refuses that combination \u2014 so no unattended pass can clear this entry however many times it is listed. Only the permissive lane call moves it, and there is deliberately no agent tool for that direction.`
-      );
-      continue;
-    }
     push(
       "solutionsMissingInstruments",
       title,

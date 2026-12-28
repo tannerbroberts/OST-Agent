@@ -69,6 +69,7 @@ import type { OstNode } from "../ost/node.js";
 import { isInstrument, parseInstrument, type ParsedInstrument } from "../knowledge/instruments.js";
 import { thresholdKindOf } from "./coverage.js";
 import { trustsShippedStatus } from "./shipped-audit.js";
+import { hasRecordedResult } from "./evidence-debt.js";
 import { resolveTestsUnderSolution, LEGACY_TEST_EDGE, type ResolvedTest } from "../ost/legacy-fallback.js";
 
 export interface BuildPermit {
@@ -422,6 +423,35 @@ function firstNoSpecDay(test: OstNode, command: string): string {
 }
 
 /**
+ * Does this test say how it will be answered?
+ *
+ * Coverage is evidence-agnostic. A command is one way a test gets answered, and
+ * the strongest one when the question is about code — but a goal that is not
+ * about code has no spec file to write, and a tree for it used to sit in
+ * {@link solutionsMissingInstruments} forever, so `/ost-pass` looped until
+ * "nothing changed" on every non-software tree (finding 1 of the 2026-12-28
+ * unrelated-goal trial). Three answers count, and none of them is prose:
+ *
+ * - an `instrument:` command — the build loop's red-then-green definition;
+ * - the `humans-required` lane — a person outside the building is the
+ *   measurement (an interview, a survey, a smoke test, an offer), and the test
+ *   now waits in `assumptionWork.needsHumans` for its verdict instead of
+ *   blocking `done` as if it were unwritten;
+ * - a recorded verdict — the question has already been answered, by whatever
+ *   kind of evidence answered it.
+ *
+ * What is still NOT covered is the case the bucket exists for: a test nobody
+ * has said how to answer. The code path is untouched — a solution with an
+ * instrument was covered before and is covered now, and the build permit reads
+ * instruments alone.
+ */
+export function testNamesItsAnswer(test: OstNode): boolean {
+  if (nodeInstrument(test)) return true;
+  if (test.lane === CAUTIOUS_LANE) return true;
+  return hasRecordedResult(test);
+}
+
+/**
  * Solutions whose tests exist but cannot be run — the discovery loop's new work.
  *
  * This is the bucket that turns "think harder about tests" into something with a
@@ -455,7 +485,7 @@ export function solutionsMissingInstruments(tree: readonly OstNode[]): string[] 
     if (trustsShippedStatus(n)) continue;
     const tests = testsUnder(index, n);
     if (tests.length === 0) continue; // already counted by solutionsMissingAssumptions
-    if (tests.some((t) => nodeInstrument(t.test))) continue;
+    if (tests.some((t) => testNamesItsAnswer(t.test))) continue;
     out.push(n.title);
   }
   return out;
