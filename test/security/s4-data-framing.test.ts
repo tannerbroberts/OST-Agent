@@ -190,7 +190,7 @@ const EXERCISE: Record<string, unknown[]> = {
       uncovered: "the other three",
     },
   ],
-  ost_add_evidence: [{ title: "A test", evidence: "INBOX:interviews.md", why: "the second round of interviews" }],
+  ost_add_evidence: [{ title: "A test", evidence: "INBOX:interviews.md", why: "the second round of interviews", bears: "supports" }],
   ost_sharpen_test: [
     { test: "A test", claim: "most interviewees name it", measure: "interviews", threshold: "at least 3 of 5", why: "the bar was prose" },
   ],

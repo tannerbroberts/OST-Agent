@@ -34169,7 +34169,8 @@ var RESERVED_HEADINGS = Object.freeze([
   HISTORY_HEADING,
   OUTCOME_SIGNAL_HEADING,
   JUDGEMENTS_HEADING,
-  STANDING_HEADING
+  STANDING_HEADING,
+  EVIDENCE_HEADING
 ]);
 var VERDICTS = ["supported", "refuted", "inconclusive"];
 function headingName(heading) {
@@ -34203,17 +34204,38 @@ function reservedHeadingIn(content) {
   return null;
 }
 
+// src/ost/evidence-lines.ts
+var EVIDENCE_BEARINGS = ["supports", "contradicts", "unclear"];
+var EVIDENCE_LAYERS = ["Opportunity", "Solution", "Assumption", "AssumptionTest"];
+function formatEvidenceLine(e) {
+  return `- ${e.on} ${e.evidence} \u2014 ${e.why}${e.bears ? ` [bears: ${e.bears}]` : ""}`;
+}
+var LINE = /^-?\s*(\d{4}-\d{2}-\d{2})\s+(.+?)\s+\u2014\s+(.*?)\s*(?:\[bears: (supports|contradicts|unclear)\])?\s*$/i;
+function parseEvidenceLine(line) {
+  const m = LINE.exec(line.trim());
+  if (!m) return null;
+  return { on: m[1], evidence: m[2].trim(), why: m[3].trim(), bears: m[4]?.toLowerCase() };
+}
+function contradictingEvidence(node2) {
+  const out = [];
+  for (const entry of entriesUnder(node2.body ?? "", EVIDENCE_HEADING)) {
+    const e = parseEvidenceLine(entry);
+    if (e?.bears === "contradicts") out.push(e.evidence);
+  }
+  return out;
+}
+
 // src/eval/standing.ts
 var STANDING_THRESHOLD = 2;
 var STANDING_DECISIONS = ["keep", "revise", "drop"];
 var STANDING_LAYERS = ["Opportunity", "Solution", "Assumption"];
-var LINE = /^-?\s*(\d{4}-\d{2}-\d{2})\s+\*\*(keep|revise|drop)\*\*\s+\(reviewed by ([^)]+)\)\s+\u2014\s+(.*?)\s*\[contrary: (\d+)\]\s*(?:\[weighed: ([^\]]*)\])?\s*$/i;
+var LINE2 = /^-?\s*(\d{4}-\d{2}-\d{2})\s+\*\*(keep|revise|drop)\*\*\s+\(reviewed by ([^)]+)\)\s+\u2014\s+(.*?)\s*\[contrary: (\d+)\]\s*(?:\[weighed: ([^\]]*)\])?\s*$/i;
 function formatStandingLine(r2) {
   const clean3 = (s) => s.replace(/[\[\]\n]/g, " ").replace(/\s+/g, " ").trim();
   return `- ${r2.on} **${r2.decision}** (reviewed by ${r2.by}) \u2014 ${clean3(r2.note)} [contrary: ${r2.contrary}]` + (r2.weighed.length ? ` [weighed: ${r2.weighed.map((w) => clean3(w).replace(/;/g, ",")).join("; ")}]` : "");
 }
 function parseStandingLine(line) {
-  const m = LINE.exec(line.trim());
+  const m = LINE2.exec(line.trim());
   if (!m) return null;
   return {
     on: m[1],
@@ -34260,6 +34282,7 @@ function contraryBeneath(tree) {
     visiting.add(title);
     if (isContrary(node2)) out.add(node2.title);
     if (node2.status !== "deferred") {
+      for (const e of contradictingEvidence(node2)) out.add(e);
       for (const child of node2.links) for (const t2 of walk2(child)) out.add(t2);
     }
     visiting.delete(title);
@@ -34301,7 +34324,7 @@ function recordStandingReview(vault, filing, tree) {
   const missed = contrary.filter((t2) => !lower.some((w) => w.includes(t2.toLowerCase())));
   if (missed.length) {
     throw new Error(
-      `refusing the review of "${filing.node}": it does not name ${missed.length} contrary result(s) beneath it \u2014 ${missed.join("; ")}. Read each and name it in \`weighed\`; a review closes only what it weighed.`
+      `refusing the review of "${filing.node}": it does not name ${missed.length} contrary result(s) or contradicting evidence beneath it \u2014 ${missed.join("; ")}. Read each and name it in \`weighed\` (a test by its title, evidence as it was attached); a review closes only what it weighed.`
     );
   }
   const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
@@ -34330,10 +34353,10 @@ function liveNodes(tree) {
 }
 
 // src/ost/verdicts.ts
-var LINE2 = /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
+var LINE3 = /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
 var TRAILER = /\s\[(weighed|reading|bar): ([^\]]+)\]$/;
 function parseVerdictLine(entry, source) {
-  const m = LINE2.exec(entry.trim());
+  const m = LINE3.exec(entry.trim());
   if (!m) return null;
   const [, on, word, verb, by, version2, rest] = m;
   if (!VERDICTS.includes(word)) return null;
@@ -35057,7 +35080,7 @@ function gateSolution(tree, title, opts = {}) {
   if (open2) {
     return {
       cleared: false,
-      reason: `"${title}" has ${open2.contrary.length} refuted or inconclusive result(s) beneath it (${open2.reviewed ? `${open2.reviewed} at its last review` : "never reviewed"}) \u2014 review its standing with \`ost_review_standing\` (keep, revise or drop), weighing each: ${open2.contrary.join("; ")}.`,
+      reason: `"${title}" has ${open2.contrary.length} refuted or inconclusive result(s) or contradicting evidence beneath it (${open2.reviewed ? `${open2.reviewed} at its last review` : "never reviewed"}) \u2014 review its standing with \`ost_review_standing\` (keep, revise or drop), weighing each: ${open2.contrary.join("; ")}.`,
       debt
     };
   }
@@ -41641,19 +41664,23 @@ ${section.trim()}`;
    * what this method guarantees is that nobody's earlier verdict silently
    * outlives it.
    */
-  addEvidence(title, evidence, why) {
+  addEvidence(title, evidence, why, bears) {
     assertWritableContent(`evidence on "${title}"`, evidence);
     assertWritableNote(`the reason evidence was added to "${title}"`, why);
+    if (/\n/.test(evidence.trim())) throw new Error("evidence must be one line");
+    if (bears !== void 0 && !EVIDENCE_BEARINGS.includes(bears)) {
+      throw new Error(`"${bears}" is not how evidence bears \u2014 use one of: ${EVIDENCE_BEARINGS.join(", ")}`);
+    }
     const node2 = this.read(title);
-    if (node2.layer !== "Assumption" && node2.layer !== "AssumptionTest") {
+    if (!EVIDENCE_LAYERS.includes(node2.layer)) {
       throw new Error(
-        `"${title}" is a ${node2.layer} \u2014 evidence is added to an Assumption or an AssumptionTest, the nodes a verdict rests on`
+        `"${title}" is a ${node2.layer} \u2014 evidence is added to an Opportunity, a Solution, an Assumption or an AssumptionTest`
       );
     }
-    const line = `- ${isoToday()} ${evidence.trim()} \u2014 ${why.trim()}`;
+    const line = formatEvidenceLine({ on: isoToday(), evidence: evidence.trim(), why: why.trim(), bears });
     node2.body = appendUnderHeading(node2.body, EVIDENCE_HEADING, line);
     this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node2, "machine")));
-    const reopened = this.reopenTests(this.testsRestingOn(title), `evidence added to "${node2.title}": ${evidence.trim()}`);
+    const reopened = node2.layer === "Assumption" || node2.layer === "AssumptionTest" ? this.reopenTests(this.testsRestingOn(title), `evidence added to "${node2.title}": ${evidence.trim()}`) : [];
     return { line, reopened };
   }
   /**
@@ -42521,8 +42548,9 @@ var OST_RULESET = {
     "Use assumption-test results as comparative evidence to choose among solutions, not as a yes/no verdict on one idea.",
     "The agent may propose test designs but must never run tests or record a person's result; humans run tests with real customers/data, and `ost-agent result` is theirs.",
     "A test is answered by evidence of any kind \u2014 a command's exit code, interview notes, a survey export, a number someone read off a dashboard. Criteria come first: a test needs a fixed bar (its threshold \u2014 a comparator next to a number, 'at least 6 of 10') before anyone's verdict counts, so when a test is loose \u2014 a feeling, a chat, 'parents liked it' \u2014 turn it into a claim, a measure and a bar with `ost_sharpen_test`, before judging. Moving a bar later reopens every verdict judged against the old one. Where the evidence a test needs is in the tree, read it against the bar and record YOUR verdict with `ost_judge_test`: supported, refuted, or inconclusive when it cannot settle it, with the READING (what the evidence measures, in the bar's terms), your reasoning and every piece of evidence you weighed. Where the reading and the bar are plain quantities the comparison is checked by arithmetic, and a verdict that contradicts it is refused. A verdict, a person's included, that states no reading, cites no evidence, or contradicts its own reading waits in `ost_next_work`'s `verdictsToGround` and blocks `done` until it is grounded. It is written under `## Judgements` as the agent's, never as a person's. A person's result on the same test outranks it, and it opens a build gate only where the operator's ost.config.yaml allows (`evidence.agentJudgementsClearGate`). Never judge on evidence you did not read.",
-    "When evidence arrives that bears on an existing assumption or test \u2014 supporting or contradicting it \u2014 attach it with `ost_add_evidence`. That raises the test's evidence version and REOPENS every verdict resting on it, a person's included: a verdict names the version it was given against, and one older than the test's current version stops counting until it is reconsidered. The tests waiting are listed in `ost_next_work`'s `verdictsToReconsider`, which blocks `done`. Reconsider each by reading everything it now rests on and judging again; never restate the old verdict without reading what changed.",
-    "Back off a decision when small contrary results pile up beneath it. When two or more tests anywhere beneath an Opportunity, Solution or Assumption answer `refuted` or `inconclusive`, more than its last review saw, its standing is open: it is listed in `ost_next_work`'s `standingToReconsider`, which blocks `done`, and a Solution in that state does not clear its build gate. Review it with `ost_review_standing` \u2014 keep, revise or drop \u2014 naming every contrary result beneath it; the review is refused if one is missing. Each result may be minor on its own; judge them together against what the node claims. The next contrary result beneath reopens the question.",
+    "When evidence arrives that bears on an existing node \u2014 supporting or contradicting it \u2014 attach it with `ost_add_evidence`, saying whether it supports, contradicts or leaves unclear what the node claims (judged against the claim, not against whether its test passed). That raises the test's evidence version and REOPENS every verdict resting on it, a person's included: a verdict names the version it was given against, and one older than the test's current version stops counting until it is reconsidered. The tests waiting are listed in `ost_next_work`'s `verdictsToReconsider`, which blocks `done`. Reconsider each by reading everything it now rests on and judging again; never restate the old verdict without reading what changed.",
+    "Back off a decision when small contrary results pile up beneath it. When two or more contrary items anywhere beneath an Opportunity, Solution or Assumption \u2014 tests answering `refuted` or `inconclusive`, and evidence attached as `contradicts` \u2014 exceed what its last review saw, its standing is open: it is listed in `ost_next_work`'s `standingToReconsider`, which blocks `done`, and a Solution in that state does not clear its build gate. Review it with `ost_review_standing` \u2014 keep, revise or drop \u2014 naming every contrary item beneath it; the review is refused if one is missing. Each may be minor on its own; judge them together against what the node claims. The next contrary item beneath reopens the question.",
+    "Check your own reasoning before you write a verdict, a standing review or a new test, and again before you call a pass done. (1) Does the measure match the claim? Name what the node above the test claims and ask whether passing the bar would actually show it: opting in is not using, saying yes is not doing, a click is not a purchase. If the measure is a stand-in, say so, and write the belief the tree was holding only implicitly as its own Assumption, with a test that could come back refuted. (2) Weigh what does not fit. Look for the evidence that cuts against the current answer before the evidence that supports it, and attach it with `ost_add_evidence` as `contradicts` instead of explaining it away; never file contrary evidence as `unclear` to keep a decision standing. (3) Try to break your own conclusion. Before recording it, state what reading or report would make it wrong, and check whether the tree already holds one. (4) Say what you guessed. Where you filled a gap (a source, a bar you set, a reading of someone's report), say so in the node or the reasoning, with how sure you are, so the next reader checks it instead of inheriting it. A conclusion that has not survived these four is not ready to write down.",
     "Ask of every assumption, before reaching for an interview: could the repository answer this? A feasibility assumption about code \u2014 whether a guard refuses, whether a path resolves, whether an exit code is what the node claims \u2014 is settled by a spec file in minutes and does not need anybody's afternoon. Reaching for a customer study when the answer is on disk spends the scarcest resource in the process on a question that was never about customers.",
     "Every test must name one of two things: an `instrument` \u2014 a single spec-file command whose exit code answers it \u2014 or the person who is irreducibly the measurement. Either one covers its solution: coverage is evidence-agnostic, so a goal that has nothing to do with code is covered by tests people answer. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
     "Go back and re-write the tests that were written before this rule. A test with a threshold and no runnable form is not finished work, it is debt, and `ost_set_instrument` is how it gets paid: read the test's own threshold and write the command that would settle it. This is giving an existing question a runnable form, not inventing a new question, so the test keeps its identity and its history.",
@@ -49811,7 +49839,7 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
     );
   if (allStandingToReconsider.length)
     parts.push(
-      `${allStandingToReconsider.length} node(s) with refuted or inconclusive results piling up beneath them \u2192 review each one's standing with \`ost_review_standing\` (keep, revise or drop), weighing every contrary result`
+      `${allStandingToReconsider.length} node(s) with refuted or inconclusive results, or contradicting evidence, piling up beneath them \u2192 review each one's standing with \`ost_review_standing\` (keep, revise or drop), weighing every contrary result`
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) \u2192 annotate (never delete)`);
   if (scopedOpenUnknowns.length)
@@ -52589,7 +52617,7 @@ ${tail2}`;
     tool({
       name: "ost_review_standing",
       reversibility: "reversible",
-      description: "Review whether an Opportunity, Solution or Assumption still deserves its place, once refuted or inconclusive results have piled up beneath it. `ost_next_work` lists such nodes in `standingToReconsider` (two or more contrary results anywhere beneath, more than the last review saw), and a Solution listed there does not clear its build gate. Read every contrary result beneath the node and what it rests on, then decide: `keep` (the contrary results do not touch what the node claims \u2014 say why), `revise` (the node is right in part; after recording this, change it with `ost_edit_node` or split it), or `drop` (the evidence has turned against it; the node is deferred, which takes its branch out of the counts above it). Name EVERY contrary result beneath the node in `weighed` \u2014 the review is refused if one is missing, because a review closes only what it weighed. The review records how many contrary results it saw, so the next one beneath reopens the question. Small results adding up is exactly how a large initiative should be reconsidered: do not wave them off one at a time.",
+      description: "Review whether an Opportunity, Solution or Assumption still deserves its place, once refuted or inconclusive results, or evidence attached as contradicting, have piled up beneath it. `ost_next_work` lists such nodes in `standingToReconsider` (two or more contrary items anywhere beneath, more than the last review saw), and a Solution listed there does not clear its build gate. Read every contrary result beneath the node and what it rests on, then decide: `keep` (the contrary results do not touch what the node claims \u2014 say why), `revise` (the node is right in part; after recording this, change it with `ost_edit_node` or split it), or `drop` (the evidence has turned against it; the node is deferred, which takes its branch out of the counts above it). Name EVERY contrary item beneath the node in `weighed` \u2014 a test by its title, evidence as it was attached \u2014 the review is refused if one is missing, because a review closes only what it weighed. The review records how many contrary results it saw, so the next one beneath reopens the question. Small results adding up is exactly how a large initiative should be reconsidered: do not wave them off one at a time.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -52624,22 +52652,30 @@ ${tail2}`;
     tool({
       name: "ost_add_evidence",
       reversibility: "reversible",
-      description: "Attach a piece of evidence to an Assumption or an AssumptionTest after it was created \u2014 the inbox note from a later interview, a survey export, a URL, a person's account in a sentence \u2014 and REOPEN every verdict resting on it. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
+      description: "Attach a piece of evidence to a node after it was created \u2014 the inbox note from a later interview, a survey export, a URL, a person's account in a sentence \u2014 and say whether it supports, contradicts, or leaves unclear what the node CLAIMS. On an Assumption or an AssumptionTest it REOPENS every verdict resting on it. Evidence that contradicts counts on its own toward reopening the node and every node above it (`standingToReconsider`), even when the node's tests still pass \u2014 a test can measure the wrong thing (sign-ups, not use), and the reports beside it are how the tree finds out. Judge `bears` against the claim, not against the test, and never file contrary evidence as `unclear` to keep a decision standing. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
         properties: {
-          title: { type: "string", description: "Title of the Assumption or AssumptionTest the evidence bears on." },
+          title: {
+            type: "string",
+            description: "Title of the node the evidence bears on: an AssumptionTest or Assumption (reopens the verdicts resting on it), or a Solution or Opportunity."
+          },
           evidence: {
             type: "string",
             description: "The evidence, one line: a record id (e.g. INBOX:2026-12-20-interviews.md), a URL, or a short account of what was observed and by whom."
           },
-          why: { type: "string", description: "How it bears on the assumption \u2014 what it supports or contradicts." }
+          why: { type: "string", description: "How it bears on the node \u2014 what it supports or contradicts." },
+          bears: {
+            type: "string",
+            enum: ["supports", "contradicts", "unclear"],
+            description: "Whether the evidence supports the node, contradicts it, or leaves it unclear \u2014 judged against what the node CLAIMS, not against whether its test passed. Contradicting evidence counts toward reopening the node and every node above it."
+          }
         },
-        required: ["title", "evidence", "why"]
+        required: ["title", "evidence", "why", "bears"]
       },
       run: async (input) => {
-        const { line, reopened } = ctx.vault.addEvidence(input.title, input.evidence, input.why);
+        const { line, reopened } = ctx.vault.addEvidence(input.title, input.evidence, input.why, input.bears);
         const tail2 = reopened.length ? `Reopened ${reopened.length} test(s) for reconsideration: ${reopened.join("; ")}.` : "No test rests on this node yet, so nothing was reopened.";
         return `added evidence to "${input.title}": ${line}
 ${tail2}`;
@@ -54112,19 +54148,34 @@ function renderVaultRules() {
     "",
     "## When evidence changes, verdicts are reconsidered",
     "",
-    "Evidence that arrives later is attached to the Assumption or test it bears on with the `ost_add_evidence` tool",
-    "(a line under `## Evidence`). That raises the test's `evidenceVersion` and **reopens** every verdict resting on it,",
-    "a person's included: a verdict names the version it saw (`evidence vN`), and one older than the test's current",
-    "version stops counting. Reopened tests are listed in `ost_next_work`'s `verdictsToReconsider`, and the tree is not",
-    "done until each is judged again against everything it now rests on. A changed `evidence` rung reopens the same way.",
+    "Evidence that arrives later is attached to the node it bears on with the `ost_add_evidence` tool (a line under",
+    "`## Evidence`, ending `[bears: supports|contradicts|unclear]` \u2014 judged against what the node claims). On an",
+    "Assumption or a test it raises the test's `evidenceVersion` and **reopens** every verdict resting on it, a person's",
+    "included: a verdict names the version it saw (`evidence vN`), and one older than the test's current version stops",
+    "counting. Reopened tests are listed in `ost_next_work`'s `verdictsToReconsider`, and the tree is not done until each",
+    "is judged again against everything it now rests on. A changed `evidence` rung reopens the same way.",
     "",
     "## When contrary results pile up, a decision is reconsidered",
     "",
-    "When two or more tests anywhere beneath an Opportunity, Solution or Assumption answer `refuted` or `inconclusive`,",
-    "more than its last review saw, its standing is open: it is listed in `ost_next_work`'s `standingToReconsider`, the",
-    "tree is not done, and a Solution in that state does not clear its build gate. The `ost_review_standing` tool records",
-    "a review under `## Standing` \u2014 `keep`, `revise` or `drop` (drop defers the node) \u2014 and must name every contrary result",
-    "beneath the node. The review records how many it saw, so the next contrary result reopens the question.",
+    "Contrary items are tests answering `refuted` or `inconclusive` and evidence attached as `contradicts`. When two or",
+    "more lie anywhere beneath an Opportunity, Solution or Assumption, more than its last review saw, its standing is open:",
+    "it is listed in `ost_next_work`'s `standingToReconsider`, the tree is not done, and a Solution in that state does not",
+    "clear its build gate. The `ost_review_standing` tool records a review under `## Standing` \u2014 `keep`, `revise` or `drop`",
+    "(drop defers the node) \u2014 and must name every contrary item beneath the node. The review records how many it saw, so",
+    "the next contrary item reopens the question.",
+    "",
+    "## Checking your own reasoning",
+    "",
+    "Before you write a verdict, a standing review or a new test, check it the way a careful reviewer would:",
+    "",
+    "1. **Does the measure match the claim?** Passing a bar shows only what the bar measures. Opting in is not using; saying",
+    "   yes is not doing. If a test measures a stand-in, say so, and write the belief the tree holds only implicitly as its",
+    "   own Assumption, with a test that could come back refuted.",
+    "2. **Weigh what does not fit.** Look first for the evidence that cuts against the current answer, and attach it as",
+    "   `contradicts` (with `ost_add_evidence`) instead of explaining it away. Contradicting evidence counts toward reopening",
+    "   the node above it on its own, even while that node's tests still pass.",
+    "3. **Try to break your own conclusion.** Say what reading or report would make it wrong, and look for one in the tree.",
+    "4. **Say what you guessed**, and how sure you are, so the next reader checks it instead of inheriting it.",
     "",
     "## Sections only the tools write",
     "",

@@ -144,8 +144,9 @@ capability in the first place.
   `set status`, `set evidence`, `set instrument`, `annotate`, `flag humans required`),
   the evidence-agnostic three (`sharpen test` — a claim, its measure and a bar,
   fixed before any verdict — `judge test`, the agent's labelled verdict stating
-  its reading against that bar, and `add evidence`, which reopens the verdicts it
-  bears on), `review standing` (keep, revise or drop a node once refuted or
+  its reading against that bar, and `add evidence`, which says whether new
+  evidence supports or contradicts a node, reopens the verdicts it bears on, and
+  counts contradicting evidence toward reopening the decisions above it), `review standing` (keep, revise or drop a node once refuted or
   inconclusive results pile up beneath it, weighing every one),
   three that walked back strict append-only under bounded conditions (`edit`, `detach`,
   `merge` — an edit takes prose and can neither author nor remove a reserved heading), the
