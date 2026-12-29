@@ -77,7 +77,6 @@
 # ost-requires: command rm — releases the lock and clears the temp files
 # ost-requires: command mv — swaps the rewritten stuck-target table into place
 # ost-requires: command cat — reads the report, the stamp and the prompt back
-# ost-requires: command cp — copies the CLI before the worker runs, so ship cannot be rebuilt by it
 # ost-requires: command grep — narrows candidates and parses the CLI's own output
 # ost-requires: command sed — trims the health-report and permit-refusal lines
 # ost-requires: command awk — looks up and rewrites the stuck-target table
@@ -230,7 +229,8 @@ file_sha() {
 }
 TRUSTED_CLI="$STATE/trusted-cli.mjs"
 TRUSTED_CLI_SHA=""
-if cp "$CLI" "$TRUSTED_CLI" 2>/dev/null; then
+# Copied by node, which this script already needs, rather than by `cp`.
+if node -e 'require("fs").copyFileSync(process.argv[1], process.argv[2])' "$CLI" "$TRUSTED_CLI" 2>/dev/null; then
   TRUSTED_CLI_SHA="$(file_sha "$TRUSTED_CLI")"
 fi
 TELEMETRY_SNAPSHOT="$STATE/telemetry-snapshot.json"

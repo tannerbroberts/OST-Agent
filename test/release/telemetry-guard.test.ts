@@ -147,7 +147,7 @@ describe("the build pass wires it up", () => {
 
   test("ships with a copy of the CLI taken before the worker ran, checked by hash", () => {
     expect(script).toMatch(/TRUSTED_CLI_SHA=/);
-    const copied = script.indexOf('cp "$CLI" "$TRUSTED_CLI"');
+    const copied = script.indexOf('copyFileSync(process.argv[1], process.argv[2])\' "$CLI" "$TRUSTED_CLI"');
     const worker = script.indexOf('claude -p "$(cat "$PROMPT_FILE")"');
     const shipped = script.indexOf('node "$TRUSTED_CLI" ship --repo "$OST_AGENT_DIR"');
     expect(copied).toBeGreaterThan(-1);
