@@ -73,6 +73,21 @@ export const CONDITIONAL_GATES: readonly (Gate & { readonly when: (changed: read
     why: "SKILL.md is generated from the ruleset and is what an agent actually reads",
     when: (changed) => changed.includes("src/knowledge/ruleset.ts"),
   },
+  {
+    // The trigger mirrors `harnessPaths` in eval/harness-gate.json, plus the score
+    // ledger; this file takes no imports, so it cannot read them.
+    // `test/eval/harness-gate.test.ts` fails if any harness file would not fire it.
+    // Firing too often costs a few seconds — the gate reports "no harness change".
+    name: "harness-gate",
+    argv: ["npm", "run", "--silent", "harness-gate", "--", "check", "--base", "origin/main"],
+    why: "a telemetry-driven harness change must beat the current harness on held-out tasks beyond run-to-run noise (docs/reference/harness-gate.md)",
+    when: (changed) =>
+      changed.some(
+        (p) =>
+          p === "eval/harness-scores.jsonl" ||
+          [".claude/", "src/knowledge/", "src/loop/", "src/processes/", "src/mcp/", "examples/automation/"].some((d) => p.startsWith(d)),
+      ),
+  },
 ];
 
 /** The artifact each conditional gate regenerates, checked for drift afterwards. */
