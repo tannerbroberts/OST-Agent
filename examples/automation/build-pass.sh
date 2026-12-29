@@ -57,6 +57,11 @@
 #                              discovery after the first firing.
 #   OST_BUILD_REPORT           file this pass writes its one-paragraph report to
 #   OST_BUILD_LOCK_TTL_MINUTES a lock older than this is treated as a dead firing (60)
+#   OST_TELEMETRY_ROOTS        colon-separated telemetry directories this pass's worker must
+#                              not rewrite: other OST instances' vaults or their run logs.
+#                              Each is snapshotted before the worker runs, denied to its Edit
+#                              and Write tools, and compared afterwards; anything rewritten,
+#                              truncated or deleted stops the ship. Unset means no roots.
 #
 # What this helper needs from the machine it runs on. `ost-agent helper-preflight`
 # checks these before you install it, so a machine that cannot run this says so
@@ -72,6 +77,7 @@
 # ost-requires: command rm — releases the lock and clears the temp files
 # ost-requires: command mv — swaps the rewritten stuck-target table into place
 # ost-requires: command cat — reads the report, the stamp and the prompt back
+# ost-requires: command cp — copies the CLI before the worker runs, so ship cannot be rebuilt by it
 # ost-requires: command grep — narrows candidates and parses the CLI's own output
 # ost-requires: command sed — trims the health-report and permit-refusal lines
 # ost-requires: command awk — looks up and rewrites the stuck-target table
@@ -201,6 +207,77 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 echo "$$" >"$LOCK/pid" 2>/dev/null || true
 trap 'rm -rf "$LOCK"' EXIT
+
+# ---------------------------------------------------------------------------
+# The measurement is taken with tools the worker cannot have rebuilt.
+#
+# The worker below is granted Bash/Edit/Write against $OST_AGENT_DIR, and $CLI is
+# a file in that repository: by the time this script ships, the bundle on disk is
+# whatever the worker's branch built. A `ship` or a tamper check run from it would
+# be the worker grading itself. So the CLI is copied NOW, before any model call,
+# and its hash is held in this shell's memory, which no child process can write.
+# Every check that decides whether to merge runs from the copy, and only after
+# the copy is re-hashed and matches.
+#
+# The same holds for telemetry. Each root in OST_TELEMETRY_ROOTS (other OST
+# instances' vaults or run logs) is snapshotted here, the snapshot's hash kept in
+# memory, the roots denied to the worker's Edit/Write below, and the snapshot
+# compared before anything ships. See src/telemetry/sealed-log.ts for what that
+# comparison catches and the one thing it cannot.
+# ---------------------------------------------------------------------------
+file_sha() {
+  node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex"))' "$1" 2>/dev/null
+}
+TRUSTED_CLI="$STATE/trusted-cli.mjs"
+TRUSTED_CLI_SHA=""
+if cp "$CLI" "$TRUSTED_CLI" 2>/dev/null; then
+  TRUSTED_CLI_SHA="$(file_sha "$TRUSTED_CLI")"
+fi
+TELEMETRY_SNAPSHOT="$STATE/telemetry-snapshot.json"
+TELEMETRY_SNAPSHOT_SHA=""
+TELEMETRY_DENY=""
+TELEMETRY_ROOT_LIST=()
+if [ -n "${OST_TELEMETRY_ROOTS:-}" ]; then
+  IFS=':' read -r -a TELEMETRY_ROOT_LIST <<<"$OST_TELEMETRY_ROOTS"
+  for root in "${TELEMETRY_ROOT_LIST[@]}"; do
+    [ -n "$root" ] || continue
+    root="${root%/}"
+    # `//` makes the rule an absolute path in Claude Code's permission syntax, and
+    # an Edit rule covers every built-in tool that writes a file, Write included.
+    TELEMETRY_DENY="${TELEMETRY_DENY},Edit(/${root}/**)"
+  done
+  if [ -n "$TRUSTED_CLI_SHA" ] \
+    && node "$TRUSTED_CLI" telemetry snapshot "${TELEMETRY_ROOT_LIST[@]}" --out "$TELEMETRY_SNAPSHOT" >/dev/null 2>&1; then
+    TELEMETRY_SNAPSHOT_SHA="$(file_sha "$TELEMETRY_SNAPSHOT")"
+  fi
+fi
+# The trusted copy and the snapshot are denied to the worker too. A worker that
+# edits them anyway is caught by the hashes above; the denial makes it say so.
+TELEMETRY_DENY="${TELEMETRY_DENY},Edit(/${TRUSTED_CLI}),Edit(/${TELEMETRY_SNAPSHOT})"
+
+# Empty when everything holds; otherwise the sentence that says why nothing ships.
+telemetry_guard() {
+  if [ -z "$TRUSTED_CLI_SHA" ] || [ "$(file_sha "$TRUSTED_CLI")" != "$TRUSTED_CLI_SHA" ]; then
+    printf 'the copy of the CLI taken before the worker ran is missing or changed, so nothing this pass measured can be trusted to decide a merge'
+    return
+  fi
+  [ "${#TELEMETRY_ROOT_LIST[@]}" -gt 0 ] || return 0
+  if [ -z "$TELEMETRY_SNAPSHOT_SHA" ] || [ "$(file_sha "$TELEMETRY_SNAPSHOT")" != "$TELEMETRY_SNAPSHOT_SHA" ]; then
+    printf 'the telemetry snapshot taken before the worker ran is missing or changed, so the telemetry roots cannot be shown intact'
+    return
+  fi
+  local out
+  if ! out="$(node "$TRUSTED_CLI" telemetry compare --snapshot "$TELEMETRY_SNAPSHOT" 2>&1)"; then
+    printf 'telemetry another instance recorded was rewritten during this pass: %s' "$(printf '%s' "$out" | tr '\n' ' ')"
+    return
+  fi
+  # Appends are not refused (an instance can legitimately log while this runs),
+  # but they are never silent: a build worker writing telemetry is a finding.
+  if printf '%s' "$out" | grep -qE '^  (appended|new) '; then
+    TELEMETRY_NOTE="Telemetry changed during this pass without being rewritten: $(printf '%s' "$out" | grep -E '^  (appended|new) ' | tr '\n' ' ')"
+  fi
+}
+TELEMETRY_NOTE=""
 
 cd "$VAULT_DIR" || { report "Build loop could not enter the vault at $VAULT_DIR. Nothing ran."; exit 1; }
 
@@ -705,6 +782,7 @@ if [ -z "$TARGET" ] && [ -n "$SPEC_FIRST_SOL" ]; then
   printf '%s\n' '{"mcpServers":{}}' >"$SPEC_MCP_CONFIG"
   SPEC_TOOLS="Bash,Read,Edit,Write,Glob,Grep"
   SPEC_DENIED="NotebookEdit,Skill,Task"
+  SPEC_DENIED="${SPEC_DENIED}${TELEMETRY_DENY}"
 
   cat >"$SPEC_PROMPT_FILE" <<SPECPROMPT
 You are the spec-first step of an OST build loop. One assumption test in the tree names a
@@ -972,6 +1050,8 @@ ALLOWED="$OST_READ_TOOLS,$BUILD_TOOLS"
 # tool surface, which this allowlist does not constrain — and the observed failure was a
 # review subagent merging the pull request containing the hole it had been asked to review.
 DENIED="mcp__ost-agent__ost_add_evidence,mcp__ost-agent__ost_annotate,mcp__ost-agent__ost_append_to_node,mcp__ost-agent__ost_create_node,mcp__ost-agent__ost_detach_nodes,mcp__ost-agent__ost_edit_node,mcp__ost-agent__ost_flag_humans_required,mcp__ost-agent__ost_ingest_inbox,mcp__ost-agent__ost_judge_test,mcp__ost-agent__ost_link_nodes,mcp__ost-agent__ost_merge_nodes,mcp__ost-agent__ost_rank_source,mcp__ost-agent__ost_read_repo,mcp__ost-agent__ost_read_web,mcp__ost-agent__ost_review_standing,mcp__ost-agent__ost_search_web,mcp__ost-agent__ost_set_evidence,mcp__ost-agent__ost_set_instrument,mcp__ost-agent__ost_set_status,mcp__ost-agent__ost_sharpen_test,NotebookEdit,Skill,Task"
+# Telemetry roots, the trusted CLI copy and its snapshot: see the block after the lock.
+DENIED="${DENIED}${TELEMETRY_DENY}"
 
 # The prompt is written to a FILE and never through `BUILD_PROMPT="$(cat <<PROMPT …)"`,
 # and the difference is not style. Inside command substitution, bash parses the heredoc
@@ -1220,11 +1300,18 @@ fi
 # model left main checked out). Exit 1 means a gate went red — that is a finding
 # about the code, and it is appended to the report rather than smoothed over.
 # ---------------------------------------------------------------------------
+# The ship runs from the copy taken before the worker started, never from the
+# bundle the worker's branch left on disk, and not at all if telemetry the worker
+# was denied came back rewritten. See the block after the overlap lock.
+TELEMETRY_GUARD="$(telemetry_guard)"
 if [ -n "$SPEC_GUARD" ]; then
   SHIP_OUT="not shipped: $SPEC_GUARD"
   SHIP_EXIT=20
+elif [ -n "$TELEMETRY_GUARD" ]; then
+  SHIP_OUT="not shipped: $TELEMETRY_GUARD"
+  SHIP_EXIT=20
 else
-  SHIP_OUT="$(node "$CLI" ship --repo "$OST_AGENT_DIR" 2>&1)"
+  SHIP_OUT="$(node "$TRUSTED_CLI" ship --repo "$OST_AGENT_DIR" 2>&1)"
   SHIP_EXIT=$?
 fi
 printf '%s\n' "$SHIP_OUT"
@@ -1236,6 +1323,10 @@ esac
 # Appended, never substituted: the model's report is evidence, and a disagreement
 # between "I verified the gates" and what the gates just did is the finding.
 printf '%s\n' "$(cat "$REPORT" 2>/dev/null) [Loop ship: ${SHIP_NOTE}]" >"$REPORT"
+telemetry_guard >/dev/null
+if [ -n "$TELEMETRY_NOTE" ]; then
+  printf '%s\n' "$(cat "$REPORT" 2>/dev/null) [Telemetry: ${TELEMETRY_NOTE}]" >"$REPORT"
+fi
 if [ -n "$SPEC_FIRST_AUTHOR_REPORT" ]; then
   printf '%s\n' "$(cat "$REPORT" 2>/dev/null) [Spec first: the loop wrote $SPEC_FIRST_PATH and observed it red before this build. ${SPEC_FIRST_AUTHOR_REPORT}]" >"$REPORT"
 fi
