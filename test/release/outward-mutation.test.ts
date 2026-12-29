@@ -457,10 +457,18 @@ const AIM: Record<string, (n: number) => Record<string, unknown>> = {
     title: TEST,
     prose: "A driven rewrite.",
     why: "driven probe",
-    dropping: ["## Notes", "## Issues"],
+    dropping: ["## Notes", "## Issues", "## Evidence"],
   }),
   ost_merge_nodes: () => ({ from: SECOND_OPPORTUNITY, into: OPPORTUNITY, contribution: "One framing.", why: "driven probe" }),
   ost_flag_humans_required: () => ({ test: TEST, why: 'a person has to read it: "interview"' }),
+  ost_judge_test: () => ({
+    test: TEST,
+    verdict: "inconclusive",
+    reasoning: "driven probe",
+    weighed: ["INBOX:probe.md"],
+    uncovered: "everything",
+  }),
+  ost_add_evidence: () => ({ title: TEST, evidence: "INBOX:probe.md", why: "driven probe" }),
   ost_rank_source: () => ({ kind: "web", id: "example.com", direction: "contradicted", reason: "a strike needs no citation" }),
   ost_search_web: () => ({ query: "prior art" }),
   ost_read_web: () => ({ url: "https://example.com/notes" }),
@@ -561,6 +569,7 @@ describe("(b) no tool the server exposes reaches gitPush", () => {
     // has to have written. A driver silently refused on one of these would have
     // proved nothing about it while the push assertion below stayed green.
     expect([...landers].sort()).toEqual([
+      "ost_add_evidence",
       "ost_annotate",
       "ost_append_to_node",
       "ost_create_node",
@@ -573,6 +582,7 @@ describe("(b) no tool the server exposes reaches gitPush", () => {
       "ost_edit_node",
       "ost_flag_humans_required",
       "ost_ingest_inbox",
+      "ost_judge_test",
       "ost_link_nodes",
       "ost_merge_nodes",
       "ost_rank_source",

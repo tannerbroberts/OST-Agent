@@ -79,7 +79,7 @@ const CLEARED_TEST = "Mail fifty users and count the opens";
 const BLOCKED_BELIEF = "Players would read a changelog if it existed";
 const CLEARED_BELIEF = "Players would open a digest email";
 
-const RESULT_LINE = "- 2026-01-04 — supported — by Ana Ruiz — uncovered: retention past week one";
+const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested";
 
 let dir: string;
 let vault: Vault;

@@ -155,6 +155,14 @@ export interface OstNode {
    */
   sight?: RepoSight;
   /**
+   * For an AssumptionTest: how many times new evidence has landed on it or on
+   * the assumption it tests. Every verdict names the version it was given
+   * against, and a verdict older than this number must be reconsidered before
+   * it counts again ({@link ./verdicts.ts}). Absent means 0. Written only by
+   * the vault's own write path, never as a field a tool takes.
+   */
+  evidenceVersion?: number;
+  /**
    * For an AssumptionTest: the titles of tests that must be answered *before*
    * this one — the one edge in this schema that is not parent-child.
    *
@@ -286,6 +294,7 @@ export const FRONTMATTER_FIELDS = [
   "threshold",
   "instrument",
   "sight",
+  "evidenceVersion",
   "prerequisites",
   "killIf",
   "killBy",
@@ -297,7 +306,7 @@ export function serialize(node: OstNode): string {
   // `string[]` for `prerequisites` alone — the one field here that is a set of
   // titles rather than a single value. YAML renders it as a block list, which is
   // what a person hand-editing the file will expect to write.
-  const data: Record<string, string | string[]> = { type: node.layer };
+  const data: Record<string, string | string[] | number> = { type: node.layer };
   if (node.status) data.status = node.status;
   if (node.source) data.source = node.source;
   if (node.created) data.created = node.created;
@@ -307,6 +316,7 @@ export function serialize(node: OstNode): string {
   if (node.threshold) data.threshold = node.threshold;
   if (node.instrument) data.instrument = node.instrument;
   if (node.sight) data.sight = node.sight;
+  if (node.evidenceVersion && node.evidenceVersion > 0) data.evidenceVersion = node.evidenceVersion;
   // Omitted when empty rather than written as `[]` — see the field doc; an empty
   // list and an absent field say the same thing about ordering, and only one of
   // them adds a line to every test file in the vault.
@@ -433,6 +443,11 @@ export function deserialize(title: string, markdown: string): OstNode {
   // Same posture as `lane`: a sight value nobody defined must never be the
   // reason an instrument counts as grounded.
   if (isRepoSight(data.sight)) node.sight = data.sight;
+  // A non-integer or negative version is dropped rather than coerced: it reads
+  // as 0, which makes every verdict count — the state the vault was in before.
+  if (typeof data.evidenceVersion === "number" && Number.isInteger(data.evidenceVersion) && data.evidenceVersion > 0) {
+    node.evidenceVersion = data.evidenceVersion;
+  }
   const prerequisites = readTitleList(data.prerequisites);
   if (prerequisites.length > 0) node.prerequisites = prerequisites;
   if (typeof data.killIf === "string") node.killIf = data.killIf;

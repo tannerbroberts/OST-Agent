@@ -269,6 +269,7 @@ describe("the projector's rules are the writers' rules", () => {
       threshold: "t",
       instrument: "cmd",
       sight: "grounded",
+      evidenceVersion: 2,
       prerequisites: ["P"],
       killIf: "k",
       killBy: "2026-02-01",

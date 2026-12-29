@@ -32,6 +32,7 @@ import {
   HISTORY_HEADING,
   INSTRUMENT_LOG_HEADING,
   OUTCOME_SIGNAL_HEADING,
+  JUDGEMENTS_HEADING,
   RESERVED_HEADINGS,
   RESULTS_HEADING,
   RETRACTION_HEADING,
@@ -384,6 +385,11 @@ describe("the guard and the readers cannot drift apart", () => {
     // written only by `ost/outcome-signal.ts`'s `recordOutcomeSignal`, CLI-only,
     // and only against a signal the operator declared in `ost.config.yaml` — a
     // file no tool on this surface can write. (`test/ost/outcome-signal-gate.test.ts`.)
+    // `## Judgements` is the seventh: the agent's reasoned verdict on a test. It is
+    // reserved for the same reason as `## Results` — a line there counts as the
+    // test's answer — and it is written only by `ost/results.ts`'s
+    // `recordJudgement`, through the one tool that demands a verdict, its
+    // reasoning and the evidence it weighed, never through free text.
     expect([...RESERVED_HEADINGS]).toEqual([
       RESULTS_HEADING,
       UNCOVERED_HEADING,
@@ -391,6 +397,7 @@ describe("the guard and the readers cannot drift apart", () => {
       RETRACTION_HEADING,
       HISTORY_HEADING,
       OUTCOME_SIGNAL_HEADING,
+      JUDGEMENTS_HEADING,
     ]);
   });
 

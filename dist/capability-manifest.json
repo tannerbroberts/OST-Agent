@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 2933392,
-    "sha256": "be74c2dae7573ff71cb7237bb418864967fe65e68cfea5cde01af20233cc1f5f"
+    "bytes": 2954067,
+    "sha256": "544283c4949b2035fcbca02248980bc1f9f6ebf49a8e8cd843b7cc671924a265"
   },
   "capabilities": [
     {
@@ -518,6 +518,11 @@
       "fingerprint": "0f49653beab6e906cd69a4776c127aef078c2406590a209ce06e32b7892def55"
     },
     {
+      "name": "ost_add_evidence",
+      "surface": "mcp-tool",
+      "fingerprint": "905949f00837bceeaf3d0ca64ee56b66a9bc47fc6189d61322ae2e61522e2960"
+    },
+    {
       "name": "ost_annotate",
       "surface": "mcp-tool",
       "fingerprint": "3a1dc995189a0bc4ad0531e1f0b192f697debfb6d9dcc2a51a45cfac48e41141"
@@ -571,6 +576,11 @@
       "name": "ost_ingest_inbox",
       "surface": "mcp-tool",
       "fingerprint": "99334726611ccf58a148b0814696bfa6fe08c1b2d027e946beccf5a74331c9aa"
+    },
+    {
+      "name": "ost_judge_test",
+      "surface": "mcp-tool",
+      "fingerprint": "415eb9f0b13363188e4481ad319bf182ff729ebf335896feeeedfa535091b2e0"
     },
     {
       "name": "ost_link_nodes",

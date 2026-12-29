@@ -151,6 +151,7 @@ export const PARTITIONED_LISTS: readonly string[] = Object.freeze([
   "underservedOpportunities",
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
+  "verdictsToReconsider",
   "solutionsAwaitingObservation",
   "assumptionWork",
   "outstandingAsks",
@@ -187,6 +188,7 @@ export const DONE_BLOCKING_LISTS: readonly string[] = Object.freeze([
   "underservedOpportunities",
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
+  "verdictsToReconsider",
   "hygieneIssues",
 ]);
 
@@ -291,6 +293,19 @@ export function partitionSweepByActor(work: NextWork, tree: readonly OstNode[]):
       "unattended",
       "ost_set_instrument",
       "at least one test beneath it can carry a command, so the pass can declare one.",
+    );
+  }
+
+  // A verdict new evidence overtook is reconsidered by reading the evidence the
+  // test now rests on and judging again — reasoning, which the sweep holds the
+  // tool for. A person's `ost-agent result` clears it too, and outranks.
+  for (const title of work.verdictsToReconsider) {
+    push(
+      "verdictsToReconsider",
+      title,
+      "unattended",
+      "ost_judge_test",
+      "new evidence reopened its verdicts, and judging again against everything it now rests on is the pass's own work.",
     );
   }
 

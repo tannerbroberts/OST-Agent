@@ -8,12 +8,14 @@ outcome: "Keep an OST honest across every surface a pass runs on"
 surfaces:
   unattended:
     tools:
+      - mcp__ost-agent__ost_add_evidence
       - mcp__ost-agent__ost_annotate
       - mcp__ost-agent__ost_append_to_node
       - mcp__ost-agent__ost_create_node
       - mcp__ost-agent__ost_detach_nodes
       - mcp__ost-agent__ost_edit_node
       - mcp__ost-agent__ost_ingest_inbox
+      - mcp__ost-agent__ost_judge_test
       - mcp__ost-agent__ost_link_nodes
       - mcp__ost-agent__ost_merge_nodes
       - mcp__ost-agent__ost_next_work
@@ -37,12 +39,14 @@ surfaces:
       - Write
   attended:
     tools:
+      - mcp__plugin_ost-agent_ost-agent__ost_add_evidence
       - mcp__plugin_ost-agent_ost-agent__ost_annotate
       - mcp__plugin_ost-agent_ost-agent__ost_append_to_node
       - mcp__plugin_ost-agent_ost-agent__ost_create_node
       - mcp__plugin_ost-agent_ost-agent__ost_detach_nodes
       - mcp__plugin_ost-agent_ost-agent__ost_edit_node
       - mcp__plugin_ost-agent_ost-agent__ost_ingest_inbox
+      - mcp__plugin_ost-agent_ost-agent__ost_judge_test
       - mcp__plugin_ost-agent_ost-agent__ost_link_nodes
       - mcp__plugin_ost-agent_ost-agent__ost_merge_nodes
       - mcp__plugin_ost-agent_ost-agent__ost_next_work
@@ -56,12 +60,14 @@ surfaces:
     denied: []
   ci:
     tools:
+      - mcp__ost-agent__ost_add_evidence
       - mcp__ost-agent__ost_annotate
       - mcp__ost-agent__ost_append_to_node
       - mcp__ost-agent__ost_create_node
       - mcp__ost-agent__ost_detach_nodes
       - mcp__ost-agent__ost_edit_node
       - mcp__ost-agent__ost_ingest_inbox
+      - mcp__ost-agent__ost_judge_test
       - mcp__ost-agent__ost_link_nodes
       - mcp__ost-agent__ost_merge_nodes
       - mcp__ost-agent__ost_next_work

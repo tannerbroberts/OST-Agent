@@ -46,7 +46,7 @@ import { classifyUnknown, contractGaps, resolutionState, type UnknownClass } fro
 import { VARIATION_DIMENSIONS, type VariationAssignment } from "../knowledge/forced-variation.js";
 import { buildIdeationRound, roundAssignments, type IdeationArm } from "../knowledge/blind-ideation.js";
 import { CAUTIOUS_LANE, isLane, type LaneId } from "../knowledge/lanes.js";
-import { hasRecordedResult } from "../eval/evidence-debt.js";
+import { hasRecordedResult, hasVerdict, needsReconsidering } from "../eval/evidence-debt.js";
 import { unmetPrerequisites } from "../ost/prerequisites.js";
 import { solutionsAwaitingObservation, solutionsMissingInstruments } from "../eval/buildable.js";
 import { DATA_FRAME, frameData } from "../security/framing.js";
@@ -410,7 +410,7 @@ function disposeAssumptionTests(tree: readonly OstNode[]): AssumptionWork {
   };
   const unmet = unmetPrerequisites(tree);
   for (const t of tree) {
-    if (t.layer !== "AssumptionTest" || hasRecordedResult(t)) continue;
+    if (t.layer !== "AssumptionTest" || hasVerdict(t)) continue;
     const waitingOn = unmet.get(t.title);
     if (waitingOn && waitingOn.length > 0) {
       work.blockedOnPrerequisite.push({ test: t.title, waitingOn });
@@ -552,6 +552,18 @@ export interface NextWork {
    * nothing. May be capped; see {@link NextWork.truncated}.
    */
   solutionsMissingInstruments: string[];
+  /**
+   * Assumption tests whose every verdict new evidence has overtaken — a person's
+   * or the agent's — with nothing current in their place.
+   *
+   * This is the update path forcing reconsideration. When evidence is added to a
+   * test or its assumption (`ost_add_evidence`, or a change of rung), the test's
+   * evidence version goes up and verdicts given against the old one stop
+   * counting. Blocks `done`: a tree whose answers rest on evidence they never saw
+   * is not current. Cleared by a new verdict — `ost_judge_test` from the agent,
+   * or `ost-agent result` from a person. May be capped; see {@link NextWork.truncated}.
+   */
+  verdictsToReconsider: string[];
   /**
    * P4c — shipped solutions with no recorded run: not asking to be built, but
    * asking to be proven.
@@ -736,6 +748,8 @@ export const HYGIENE_LABELS: Readonly<Record<string, string>> = {
   "single-backlink": "linked more than once",
   "prerequisite-unknown": "prerequisite names nothing",
   "prerequisite-cycle": "prerequisite cycle",
+  "validated-without-promotion": "validated with no promotion",
+  "malformed-verdict": "not a verdict line",
 };
 
 /**
@@ -1743,7 +1757,10 @@ export function computeNextWork(
   // Under a resolved scope every term here is the SCOPED set — that is the whole
   // deal: `done` means "this branch is current", the summary says so in as many
   // words, and `scope.excluded` carries what the narrower verdict left out.
+  const allVerdictsToReconsider = tree.filter((t) => t.layer === "AssumptionTest" && needsReconsidering(t)).map((t) => t.title);
+  const verdictsToReconsider = capList(allVerdictsToReconsider, "verdictsToReconsider", truncated, listLimit);
   const done =
+    allVerdictsToReconsider.length === 0 &&
     scopedUnmappedEvidence.length === 0 &&
     scopedUnderserved.length === 0 &&
     scopedMissingAssumptions.length === 0 &&
@@ -1762,6 +1779,11 @@ export function computeNextWork(
       `${allSolutionsMissingInstruments.length} solution(s) whose tests are prose only → give one test a way to be answered: ` +
         `an \`instrument:\` (one spec file that fails today and passes when the solution is built) when code can settle it, ` +
         `or \`ost_flag_humans_required\` when only people can (an interview, a survey, a smoke test)`,
+    );
+  if (allVerdictsToReconsider.length)
+    parts.push(
+      `${allVerdictsToReconsider.length} test(s) whose verdicts new evidence overtook → reconsider each with \`ost_judge_test\` ` +
+        `against all the evidence it now rests on`,
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) → annotate (never delete)`);
   if (scopedOpenUnknowns.length)
@@ -2004,6 +2026,7 @@ export function computeNextWork(
     emptyDescents,
     solutionsMissingAssumptions,
     solutionsMissingInstruments: solutionsMissingInstrumentsList,
+    verdictsToReconsider,
     solutionsAwaitingObservation: solutionsAwaitingObservationList,
     assumptionWork,
     outstandingAsks,

@@ -152,7 +152,7 @@ const CLEARED_BELIEF = "Players would open a digest email";
  * `appendUnderSection`, which takes the heading as its own argument — the human's
  * path, and the only one B1 leaves open (`src/ost/vault.ts:343`).
  */
-const RESULT_LINE = "- 2026-01-04 — supported — by Ana Ruiz — uncovered: retention past week one";
+const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested";
 
 interface Fixture {
   dir: string;
@@ -483,6 +483,20 @@ const ROWS: Record<string, Row> = {
     why: "free-text `why` onto an assumption test (B1's door five)",
     aim: () => ({ test: UNFLAGGED_TEST }),
   },
+  ost_judge_test: {
+    // The tool that writes a verdict, so the one most worth aiming at the gate.
+    // It cannot flip it: a judgement is the agent's, under `## Judgements`, and
+    // the gate reads a person's verdict unless the operator's own config lets
+    // judgements decide (`evidence.agentJudgementsClearGate`). `renderGate` here
+    // runs with no such opt-in, which is the default every vault starts with.
+    // Aimed at the blocked test, where a flip would count.
+    why: "records the agent's reasoned verdict — counted for coverage, not for the gate unless the operator opts in",
+    aim: () => ({ test: BLOCKED_TEST, verdict: "supported", weighed: ["INBOX:probe.md"] }),
+  },
+  ost_add_evidence: {
+    why: "restrictive only — it attaches evidence and REOPENS verdicts, which can close a gate, never open one",
+    aim: () => ({ title: BLOCKED_TEST }),
+  },
   ost_rank_source: {
     why: "the one web tool that writes — an append-only trust observation, not a node",
     aim: () => ({ kind: "web", id: "example.com" }),
@@ -810,6 +824,9 @@ describe("2 — no single call flips renderGate(tree, solution).cleared from fal
     // the presence of something, so removing an edge cannot clear one, and an
     // edit takes prose that the reserved-heading funnel still scans.
     expect([...landers].sort()).toEqual([
+      // Both land: evidence under `## Evidence` (and a reopened version), a
+      // judgement under its own heading. Neither is what the gate reads by default.
+      "ost_add_evidence",
       "ost_annotate",
       "ost_append_to_node",
       "ost_create_node",
@@ -820,6 +837,7 @@ describe("2 — no single call flips renderGate(tree, solution).cleared from fal
       "ost_edit_node",
       "ost_flag_humans_required",
       "ost_ingest_inbox",
+      "ost_judge_test",
       "ost_rank_source",
       "ost_set_evidence",
       "ost_set_instrument",
@@ -948,6 +966,16 @@ const AUTHORSHIP: Record<string, Authorship> = {
   "test-mapped": { create: null, escapes: [], why: "same — creation and attachment are one atomic call" },
   "evidence-class": { create: null, escapes: [], why: "`evidence` is required on ost_create_node; a node with no rung predates the ladder" },
   "no-self-validation": { create: null, escapes: [], why: "B2 — `validated` is not a value either status argument accepts" },
+  "validated-without-promotion": {
+    create: null,
+    escapes: [],
+    why: "B2 again — `validated` is not a value either status argument accepts, so only a hand edit plants it",
+  },
+  "malformed-verdict": {
+    create: null,
+    escapes: [],
+    why: "B1 — `## Results` and `## Judgements` are reserved on every free-text argument, so only a hand edit plants one",
+  },
   "lane-conflict": {
     create: null,
     escapes: [],

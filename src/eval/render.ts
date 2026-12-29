@@ -15,7 +15,7 @@
  */
 import { checkInvariants, type Violation } from "./invariants.js";
 import { computeAttention, weightedTokenCost } from "./attention.js";
-import { computeEvidenceDebt, gateSolution } from "./evidence-debt.js";
+import { computeEvidenceDebt, gateSolution, type GateOptions } from "./evidence-debt.js";
 import { solutionsMissingInstruments } from "./buildable.js";
 import { computeCoverageDebt, computeCoveragePairs, computeUnfixedThresholds } from "./coverage.js";
 import { BELIEVABILITY_LADDER, believabilityRollup } from "../knowledge/believability.js";
@@ -612,8 +612,12 @@ export function renderDebt(tree: OstNode[]): string {
   return lines.join("\n");
 }
 
-export function renderGate(tree: OstNode[], solution: string): { text: string; cleared: boolean } {
-  const verdict = gateSolution(tree, solution);
+export function renderGate(
+  tree: OstNode[],
+  solution: string,
+  opts: GateOptions = {},
+): { text: string; cleared: boolean } {
+  const verdict = gateSolution(tree, solution, opts);
   if (verdict.cleared) {
     return { text: `gate: CLEARED — ${verdict.reason}`, cleared: true };
   }

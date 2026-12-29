@@ -717,6 +717,81 @@ export class Vault {
     const line = `- ${isoToday()} evidence: ${prev} \u2192 ${evidence}${note ? ` \u2014 ${note}` : ""}`;
     node.body = appendUnderHeading(node.body, "## History", line);
     this.writeNodeFile(this.nodePath(title), serialize(node));
+    // A changed rung is a changed claim about how strong the evidence is, so
+    // every verdict resting on this node was given against something that no
+    // longer holds. Unchanged rungs reopen nothing.
+    if (prev !== evidence) {
+      this.reopenTests(this.testsRestingOn(title), `the evidence rung of "${title}" moved ${prev} \u2192 ${evidence}`);
+    }
+  }
+
+  /**
+   * The assumption tests whose verdicts rest on this node: the test itself, or
+   * every test beneath an assumption. Anything else answers no test directly.
+   */
+  testsRestingOn(title: string): string[] {
+    const node = this.read(title);
+    if (node.layer === "AssumptionTest") return [node.title];
+    if (node.layer !== "Assumption") return [];
+    return node.links.filter((t) => this.has(t) && this.read(t).layer === "AssumptionTest");
+  }
+
+  /**
+   * Force reconsideration: new evidence has landed on these tests, so every
+   * verdict given against what they rested on before is stale until someone
+   * reconsiders it ({@link ./verdicts.ts}).
+   *
+   * This is the update path's half of "verdicts are re-evaluated when the tree
+   * changes". Each test's `evidenceVersion` goes up by one and `## History` says
+   * why; the verdicts themselves are untouched — append-only — and simply stop
+   * counting until a new one is given against the new version. The direction is
+   * restrictive only: reopening can close a gate, never open one.
+   *
+   * Returns the tests whose version moved. A test with no verdict yet moves too,
+   * so a verdict given later names the version it saw.
+   */
+  reopenTests(titles: readonly string[], why: string): string[] {
+    assertWritableNote(`the reason for reopening`, why);
+    const moved: string[] = [];
+    for (const title of new Set(titles)) {
+      const node = this.read(title);
+      if (node.layer !== "AssumptionTest") continue;
+      const prev = node.evidenceVersion ?? 0;
+      node.evidenceVersion = prev + 1;
+      const line = `- ${isoToday()} evidence v${prev} \u2192 v${prev + 1} \u2014 verdicts reopened: ${why}`;
+      node.body = appendUnderHeading(node.body, "## History", line);
+      this.writeNodeFile(this.nodePath(title), serialize(node));
+      moved.push(node.title);
+    }
+    return moved;
+  }
+
+  /**
+   * Attach a piece of evidence to an assumption or a test, after the fact, and
+   * reopen every verdict it bears on.
+   *
+   * `source` is fixed at creation, so before this a test could never learn of
+   * evidence that arrived later — the inbox note from the tenth interview, the
+   * export from week two — and a verdict given on the first five interviews
+   * stood forever. The evidence is any kind: a record id from the inbox, a URL, a
+   * person's account in a sentence. What it is worth is the reader's judgement;
+   * what this method guarantees is that nobody's earlier verdict silently
+   * outlives it.
+   */
+  addEvidence(title: string, evidence: string, why: string): { line: string; reopened: string[] } {
+    assertWritableContent(`evidence on "${title}"`, evidence);
+    assertWritableNote(`the reason evidence was added to "${title}"`, why);
+    const node = this.read(title);
+    if (node.layer !== "Assumption" && node.layer !== "AssumptionTest") {
+      throw new Error(
+        `"${title}" is a ${node.layer} — evidence is added to an Assumption or an AssumptionTest, the nodes a verdict rests on`,
+      );
+    }
+    const line = `- ${isoToday()} ${evidence.trim()} \u2014 ${why.trim()}`;
+    node.body = appendUnderHeading(node.body, "## Evidence", line);
+    this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node, "machine")));
+    const reopened = this.reopenTests(this.testsRestingOn(title), `evidence added to "${node.title}": ${evidence.trim()}`);
+    return { line, reopened };
   }
 
   /**

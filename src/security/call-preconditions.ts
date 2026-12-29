@@ -288,6 +288,8 @@ const NODE_ARGUMENTS: Readonly<Record<string, readonly string[]>> = Object.freez
   ost_merge_nodes: ["from", "into"],
   ost_set_instrument: ["test"],
   ost_flag_humans_required: ["test"],
+  ost_judge_test: ["test"],
+  ost_add_evidence: ["title"],
   ost_read_tree: ["title"],
 });
 
@@ -307,6 +309,8 @@ const SCANNED_CONTENT: Readonly<Record<string, readonly string[]>> = Object.free
   ost_set_status: ["note"],
   ost_set_instrument: ["why"],
   ost_flag_humans_required: ["why"],
+  ost_judge_test: ["reasoning", "uncovered"],
+  ost_add_evidence: ["evidence", "why"],
   ost_edit_node: ["prose", "why"],
   ost_merge_nodes: ["contribution", "why"],
 });

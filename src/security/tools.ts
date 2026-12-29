@@ -73,7 +73,8 @@ import {
 import { readProductRepo, repoSight } from "../product/repo.js";
 import { renderCheck, renderDebt, renderGate, renderStatus } from "../eval/render.js";
 import { hasRecordedResult } from "../eval/evidence-debt.js";
-import { declaresHeading, RESULTS_HEADING } from "../ost/headings.js";
+import { declaresHeading, RESULTS_HEADING, VERDICTS, type Verdict } from "../ost/headings.js";
+import { recordJudgement } from "../ost/results.js";
 import { checkCorroboration, namedNodes } from "../eval/corroboration.js";
 import { MEASUREMENT_RUNGS, rungRefusal, unearnedRung } from "../eval/rungs.js";
 import { reconcileWithGit, reconcileWithUsage } from "../ost/census.js";
@@ -1010,6 +1011,12 @@ export interface ToolContext {
   /** Local product repo roots the agent may read (config `product.repos`). */
   productRepos?: readonly string[];
   /**
+   * The operator's choice (config `evidence.agentJudgementsClearGate`) to let the
+   * agent's judgements open the build gate. Absent means no — the default that
+   * keeps one agent call from flipping a gate.
+   */
+  agentJudgementsClearGate?: boolean;
+  /**
    * The grant that lets a write boundary RUN a candidate instrument before
    * accepting it (config `instruments.runOnWrite`). Present means granted;
    * absent means the boundary keeps taking the red-now property on the author's
@@ -1740,6 +1747,72 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
     }),
 
     tool({
+      name: "ost_judge_test",
+      reversibility: "reversible",
+      description:
+        "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on — any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. Read the test's threshold, read the evidence, and say whether the threshold is met: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again — so judge on what is in front of you, and prefer `inconclusive` to a guess.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          test: { type: "string", description: "Title of the AssumptionTest you are judging." },
+          verdict: { type: "string", enum: [...VERDICTS], description: "Whether the evidence meets the test's threshold." },
+          reasoning: {
+            type: "string",
+            description: "Why, in a few sentences: what the threshold asks, what the evidence shows, and how one meets or misses the other.",
+          },
+          weighed: {
+            type: "array",
+            items: { type: "string" },
+            description: "Every piece of evidence you weighed: evidence record ids (e.g. INBOX:2026-12-20-interviews.md), node titles, or named sources. At least one.",
+          },
+          uncovered: { type: "string", description: "What this evidence does NOT settle — the part of the threshold left open." },
+        },
+        required: ["test", "verdict", "reasoning", "weighed", "uncovered"],
+      },
+      run: async (input: { test: string; verdict: Verdict; reasoning: string; weighed: string[]; uncovered: string }) => {
+        // Attribution comes from the surface, never from the model: the one thing a
+        // reader must be able to trust about a judgement is that it is the agent's.
+        const line = recordJudgement(dir, {
+          test: input.test,
+          verdict: input.verdict,
+          reasoning: input.reasoning,
+          weighed: input.weighed,
+          uncovered: input.uncovered,
+          by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`,
+        });
+        return `judged "${input.test}": ${line}\nA person's result on this test, if one is recorded, outranks this judgement.`;
+      },
+    }),
+
+    tool({
+      name: "ost_add_evidence",
+      reversibility: "reversible",
+      description:
+        "Attach a piece of evidence to an Assumption or an AssumptionTest after it was created — the inbox note from a later interview, a survey export, a URL, a person's account in a sentence — and REOPEN every verdict resting on it. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          title: { type: "string", description: "Title of the Assumption or AssumptionTest the evidence bears on." },
+          evidence: {
+            type: "string",
+            description: "The evidence, one line: a record id (e.g. INBOX:2026-12-20-interviews.md), a URL, or a short account of what was observed and by whom.",
+          },
+          why: { type: "string", description: "How it bears on the assumption — what it supports or contradicts." },
+        },
+        required: ["title", "evidence", "why"],
+      },
+      run: async (input: { title: string; evidence: string; why: string }) => {
+        const { line, reopened } = ctx.vault.addEvidence(input.title, input.evidence, input.why);
+        const tail = reopened.length
+          ? `Reopened ${reopened.length} test(s) for reconsideration: ${reopened.join("; ")}.`
+          : "No test rests on this node yet, so nothing was reopened.";
+        return `added evidence to "${input.title}": ${line}\n${tail}`;
+      },
+    }),
+
+    tool({
       name: "ost_set_evidence",
       reversibility: "reversible",
       description:
@@ -2188,7 +2261,8 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
         },
         required: ["solution"],
       },
-      run: async (input: { solution: string }) => renderGate(vault.readTree(), input.solution).text,
+      run: async (input: { solution: string }) =>
+        renderGate(vault.readTree(), input.solution, { agentJudgementsClearGate: ctx.agentJudgementsClearGate === true }).text,
     }),
 
     tool({

@@ -323,11 +323,11 @@ describe("the environment cannot author the trace's attribution", () => {
 });
 
 describe("attribution added no tool", () => {
-  // 25/23 since `ost_deposit` (the end-of-session deposit channel) — a count
-  // moved by a deliberate tool addition, not by attribution.
-  test("the allowlist is the same 25 names and the MCP surface the same 23 — a marker is an argument, not a verb", () => {
-    expect(ALLOWED_TOOL_NAMES).toHaveLength(25);
-    expect(MCP_TOOL_NAMES).toHaveLength(23);
+  // 27/25 since `ost_judge_test` and `ost_add_evidence` (evidence-agnostic
+  // verdicts) — a count moved by a deliberate tool addition, not by attribution.
+  test("the allowlist is the same 27 names and the MCP surface the same 25 — a marker is an argument, not a verb", () => {
+    expect(ALLOWED_TOOL_NAMES).toHaveLength(27);
+    expect(MCP_TOOL_NAMES).toHaveLength(25);
     for (const name of [...ALLOWED_TOOL_NAMES, ...MCP_TOOL_NAMES]) {
       expect(name).not.toMatch(/unknown/i);
     }

@@ -139,9 +139,11 @@ That is a liability argument, and liability only stays where you put it if the a
 not depend on the agent behaving well; it depends on the agent not holding any dangerous
 capability in the first place.
 
-- **A closed allowlist, not a blocklist.** A connected session gets exactly 23 registered
+- **A closed allowlist, not a blocklist.** A connected session gets exactly 25 registered
   MCP tools (pinned by test): the tree writers (`create node`, `append`, `link`,
   `set status`, `set evidence`, `set instrument`, `annotate`, `flag humans required`),
+  the evidence-agnostic pair (`judge test` — the agent's labelled verdict — and
+  `add evidence`, which reopens the verdicts it bears on),
   three that walked back strict append-only under bounded conditions (`edit`, `detach`,
   `merge` — an edit takes prose and can neither author nor remove a reserved heading), the
   read-only reporters (`read tree`, `next work`, `check`, `debt`, `status`, `gate`), the
@@ -541,6 +543,17 @@ The underlying trace is unconditional: every allowlisted tool invocation is appe
 Delivery beats discovery by default: whenever there is code to write, the asking stops. `ost-agent debt` prints what each solution still owes — `untested` (no assumption test at all), `proposed-only` (tests written, none run), or `tested` — plus any result that never said what it left uncovered (see below) — and `ost-agent gate "<solution>"` exits non-zero unless some assumption beneath that solution has recorded a result, so a build step can refuse to start. A test counts as run when it has a `## Results` section or a human moved it to `validated` — and both are written only from outside the agent's tool surface, by `ost-agent result` and `ost-agent promote` respectively. The judgement is deliberately mechanical: it tells you whether *any* assumption was tested, never whether the *riskiest* one was — that stays a human call.
 
 **Coverage is evidence-agnostic.** A solution is *covered* — off the `prose only` count and no longer blocking `done` — when one of its tests says how it will be answered, by any kind of evidence: an `instrument:` command when code can settle the question, the `humans-required` lane when only people can (an interview, a survey, a smoke test, an offer), or a verdict already recorded. A goal that has nothing to do with code can therefore reach `done`: its people-tests wait in `assumptionWork.needsHumans` for their verdicts instead of being reported as unwritten. The build permit is unchanged and still reads instruments alone.
+
+**Verdicts are evidence-agnostic too, and they are reopened when the evidence changes.** A test is answered by a verdict — `supported`, `refuted` or `inconclusive` — in one line shape, `- YYYY-MM-DD **verdict** (ran by WHO) — note`, and two writers give one:
+
+- **a person**, under `## Results`, with `ost-agent result` (below);
+- **the agent**, under `## Judgements`, with `ost_judge_test`, after reading the evidence the test rests on (interview notes, a survey export, a dashboard figure dropped in the inbox). The line says `judged by agent…`, carries the reasoning, and names every piece of evidence weighed.
+
+A person's verdict outranks the agent's, and the build gate reads a person's unless the operator opts in with `evidence.agentJudgementsClearGate: true` in `ost.config.yaml` — one agent call never opens a gate on its own authority by default. A judgement still counts as the test's answer for coverage, debt and `done`.
+
+When evidence arrives that bears on an existing assumption or test, `ost_add_evidence` attaches it and **reopens** every verdict resting on it, a person's included. Each test carries an `evidenceVersion`; each verdict names the version it was given against; a verdict older than the test's version stops counting, and the test is listed in `ost_next_work`'s `verdictsToReconsider` — which blocks `done` until it is judged again against everything it now rests on. A changed evidence rung on the test or its assumption reopens it the same way.
+
+Only a line in the verdict shape is a verdict. A free-form `## Results` block, or `status: validated` without the promotion `ost-agent promote` records in `## History`, counts for nothing, and `ost-agent check` names both (`malformed-verdict`, `validated-without-promotion`).
 
 A gate is only passable if results can be recorded, so `ost-agent result` is the human's half:
 

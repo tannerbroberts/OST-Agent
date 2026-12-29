@@ -18,7 +18,7 @@
  */
 import { hasRecordedResult } from "./evidence-debt.js";
 import type { OstNode } from "../ost/node.js";
-import { entriesUnder, RESULTS_HEADING, UNCOVERED_HEADING } from "../ost/headings.js";
+import { entriesUnder, JUDGEMENTS_HEADING, RESULTS_HEADING, UNCOVERED_HEADING } from "../ost/headings.js";
 
 export { UNCOVERED_HEADING };
 
@@ -76,7 +76,9 @@ function countEntriesUnder(body: string, heading: string): number {
 
 /** What one assumption test claims, and how much of that claim is bounded. */
 export function coverageOf(test: OstNode): Coverage {
-  const results = countEntriesUnder(test.body, RESULTS_HEADING);
+  // A judgement states its limits too (`ost_judge_test` requires `uncovered`), so
+  // it is a claim in the same count as a person's result.
+  const results = countEntriesUnder(test.body, RESULTS_HEADING) + countEntriesUnder(test.body, JUDGEMENTS_HEADING);
   // A hand-validated test with nothing written down still clears the evidence
   // gate, so it is one claim — and an unwritten claim bounds nothing at all.
   const claimed = results > 0 ? results : hasRecordedResult(test) ? 1 : 0;

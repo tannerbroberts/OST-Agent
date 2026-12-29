@@ -94,9 +94,11 @@ export const OST_RULESET = {
     "Classify each assumption into one of the four risk categories: desirability, viability, feasibility, or usability (also consider potential-harm/ethical assumptions as an additional check).",
     "Keep each test small and fast, with a success threshold pre-committed before running.",
     "Use assumption-test results as comparative evidence to choose among solutions, not as a yes/no verdict on one idea.",
-    "The agent may propose test designs but must never run tests or record test results as evidence; humans run tests with real customers/data.",
+    "The agent may propose test designs but must never run tests or record a person's result; humans run tests with real customers/data, and `ost-agent result` is theirs.",
+    "A test is answered by evidence of any kind — a command's exit code, interview notes, a survey export, a number someone read off a dashboard. Where the evidence a test needs is in the tree, read it against the test's threshold and record YOUR verdict with `ost_judge_test`: supported, refuted, or inconclusive when it cannot settle it, with your reasoning and every piece of evidence you weighed. It is written under `## Judgements` as the agent's, never as a person's. A person's result on the same test outranks it, and it opens a build gate only where the operator's ost.config.yaml allows (`evidence.agentJudgementsClearGate`). Never judge on evidence you did not read.",
+    "When evidence arrives that bears on an existing assumption or test — supporting or contradicting it — attach it with `ost_add_evidence`. That raises the test's evidence version and REOPENS every verdict resting on it, a person's included: a verdict names the version it was given against, and one older than the test's current version stops counting until it is reconsidered. The tests waiting are listed in `ost_next_work`'s `verdictsToReconsider`, which blocks `done`. Reconsider each by reading everything it now rests on and judging again; never restate the old verdict without reading what changed.",
     "Ask of every assumption, before reaching for an interview: could the repository answer this? A feasibility assumption about code — whether a guard refuses, whether a path resolves, whether an exit code is what the node claims — is settled by a spec file in minutes and does not need anybody's afternoon. Reaching for a customer study when the answer is on disk spends the scarcest resource in the process on a question that was never about customers.",
-    "Every test must name one of two things: an `instrument` — a single spec-file command whose exit code answers it — or the person who is irreducibly the measurement. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
+    "Every test must name one of two things: an `instrument` — a single spec-file command whose exit code answers it — or the person who is irreducibly the measurement. Either one covers its solution: coverage is evidence-agnostic, so a goal that has nothing to do with code is covered by tests people answer. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
     "Go back and re-write the tests that were written before this rule. A test with a threshold and no runnable form is not finished work, it is debt, and `ost_set_instrument` is how it gets paid: read the test's own threshold and write the command that would settle it. This is giving an existing question a runnable form, not inventing a new question, so the test keeps its identity and its history.",
     "An instrument must be RED when it is written: it names behaviour that does not exist yet, so the command fails against the repository today and passes only once the solution is real. A command that already passes is a description of the present, not a test — it cannot fail, so it measures nothing and gives a builder no definition of done. This is the one property that makes an agent-authored test worth anything, because it is a falsifiable prediction rather than a claim.",
     "It must be red ABOUT SOMETHING, and this is the rule that is easiest to satisfy by accident and hardest to satisfy honestly. Naming a spec file nobody has written also makes the command fail — but for a reason that has nothing to do with the node: change the title, the threshold, the whole question, and a missing file stays exactly as red, while an empty spec would turn it green. A red that every question would produce distinguishes none of them. Such a run is filed as `no-spec` rather than red, it mints no build permit, and the test is not finished until the spec exists and fails on an assertion. Measured on 2026-08-09, 260 of this tree's own 266 recorded reds read 'No test files found' — the whole stock of evidence that these tests could fail was evidence that their specs were never written.",
@@ -138,7 +140,7 @@ export const OST_RULESET = {
     "When a session, a PR or a review is closing, offer the human the deposit prompt — the one question `ost_deposit`'s own description carries — and store their answer with `ost_deposit` exactly as they gave it: no paraphrase, no summary, no inference. Declining is a normal answer and stores nothing. Ask once at the close, never mid-work, and never more than once per close — the moment answering feels like paperwork is the moment the channel dies."
   ],
   "agentMustNot": [
-    "Run interviews, experiments, or assumption tests, or record synthetic results as evidence.",
+    "Run interviews, experiments, or assumption tests, or record a result in a person's name. Your own verdicts go through `ost_judge_test`, labelled as yours, and nowhere else.",
     "Write implementation code or build solutions.",
     "Invent, edit, or change the desired outcome (may only flag a mis-formed outcome as a question for humans).",
     "Remove or rewrite a '## Results', '## Uncovered' or '## Instrument Log' section. These record that something happened outside the tree — a human's finding, a stated limit, an observed exit code — and every gate reads one. Deleting one revokes a permit a human granted, which is the same act as authoring one. No tool can express it: an edit takes prose only, and a merge carries them across.",
@@ -366,7 +368,15 @@ export const OST_RULESET = {
     // argument reads `.claude/commands/ost-pass.md`, the tool is still absent
     // from it, and `test/skill/surface-parity.test.ts` pins that absence so this
     // grant cannot drift into the unattended sweep by association.
-    { "name": "ost_flag_humans_required", "grant": true }
+    { "name": "ost_flag_humans_required", "grant": true },
+    // Evidence-agnostic verdicts. Granted to the attended skill because a test
+    // answered by interview notes or a survey export has no command to run, and
+    // without a way to read that evidence and say whether the threshold was met
+    // the tree could only ever wait on a person. The verdict is labelled as the
+    // agent's, a person's outranks it, and the build gate ignores it unless the
+    // operator opts in. Adding evidence reopens every verdict resting on it.
+    { "name": "ost_judge_test", "grant": true },
+    { "name": "ost_add_evidence", "grant": true }
   ]
 } as const;
 

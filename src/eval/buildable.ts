@@ -69,7 +69,7 @@ import type { OstNode } from "../ost/node.js";
 import { isInstrument, parseInstrument, type ParsedInstrument } from "../knowledge/instruments.js";
 import { thresholdKindOf } from "./coverage.js";
 import { trustsShippedStatus } from "./shipped-audit.js";
-import { hasRecordedResult } from "./evidence-debt.js";
+import { hasVerdict } from "./evidence-debt.js";
 import { resolveTestsUnderSolution, LEGACY_TEST_EDGE, type ResolvedTest } from "../ost/legacy-fallback.js";
 
 export interface BuildPermit {
@@ -437,8 +437,8 @@ function firstNoSpecDay(test: OstNode, command: string): string {
  *   measurement (an interview, a survey, a smoke test, an offer), and the test
  *   now waits in `assumptionWork.needsHumans` for its verdict instead of
  *   blocking `done` as if it were unwritten;
- * - a recorded verdict — the question has already been answered, by whatever
- *   kind of evidence answered it.
+ * - a verdict — the question has already been answered, by a person or by the
+ *   agent's judgement over the evidence, whatever kind of evidence it was.
  *
  * What is still NOT covered is the case the bucket exists for: a test nobody
  * has said how to answer. The code path is untouched — a solution with an
@@ -448,7 +448,7 @@ function firstNoSpecDay(test: OstNode, command: string): string {
 export function testNamesItsAnswer(test: OstNode): boolean {
   if (nodeInstrument(test)) return true;
   if (test.lane === CAUTIOUS_LANE) return true;
-  return hasRecordedResult(test);
+  return hasVerdict(test);
 }
 
 /**

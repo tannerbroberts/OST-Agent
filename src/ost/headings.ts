@@ -120,6 +120,23 @@ export const OUTCOME_SIGNAL_HEADING = "## Outcome Signal";
 export const HISTORY_HEADING = "## History";
 
 /**
+ * The heading an agent's reasoned verdict on a test lives under.
+ *
+ * Evidence-agnostic coverage needs somewhere for a verdict that no person ran:
+ * the agent reads the evidence a test rests on (interview notes, a survey export,
+ * a dashboard number someone dropped in the inbox) and decides whether the
+ * threshold was met. That is a decision made by reasoning, and it is kept apart
+ * from `## Results` on purpose — a reader must always be able to tell a person's
+ * verdict from the agent's, and a person's outranks the agent's.
+ *
+ * Reserved on the same rule as the rest: a line here is written only by
+ * `ost/verdicts.ts`'s `recordJudgement`, reached through the one tool that
+ * demands a verdict, its reasoning and the evidence it weighed, and never through
+ * free text — so prose cannot pass itself off as a judgement.
+ */
+export const JUDGEMENTS_HEADING = "## Judgements";
+
+/**
  * Headings only the human/CLI path may author.
  *
  * `## Results` is B1: `hasRecordedResult` clears `gateSolution`, backs a
@@ -144,6 +161,7 @@ export const RESERVED_HEADINGS: readonly string[] = Object.freeze([
   RETRACTION_HEADING,
   HISTORY_HEADING,
   OUTCOME_SIGNAL_HEADING,
+  JUDGEMENTS_HEADING,
 ]);
 
 /**

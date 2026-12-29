@@ -44,10 +44,12 @@ describe("coverageOf", () => {
     expect(c.unbounded).toBe(1);
   });
 
-  test("a hand-validated test with no Results section still claims one thing", () => {
-    // `status: validated` clears the evidence gate on its own, so it is a claim
+  test("a promoted test with no Results section still claims one thing", () => {
+    // A recorded promotion clears the evidence gate on its own, so it is a claim
     // even with nothing written down — and an unwritten claim bounds nothing.
-    const c = coverageOf(node("Asm", "the plan", { status: "validated" }));
+    const promoted =
+      "the plan\n\n## History\n- 2026-07-25 status: unvalidated → validated (promoted by Tanner) — it held";
+    const c = coverageOf(node("Asm", promoted, { status: "validated" }));
 
     expect(c.claimed).toBe(1);
     expect(c.unbounded).toBe(1);
