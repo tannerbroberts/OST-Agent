@@ -38,6 +38,9 @@ Three rules apply whatever the scores say:
   And the gate reads its settings from the **base** commit, so a pull request is always
   judged by the rules it found.
 - **Append-only ledger.** Any edited, removed or reordered line in the score ledger fails.
+- **Out of an improvement pass's reach.** The gate's config, code, ledger, metric scorer and
+  workflow are on `telemetry-guard.json`, so `ost-agent ship` refuses an unattended branch
+  that touches any of them; such a change waits as a pull request for a person.
 - **Versions are content hashes.** Every score names the harness version it measured
   (`h-` + 12 hex digits, a hash of every harness file's git blob id). Nobody bumps it by
   hand, so a score cannot be credited to a harness it did not run.
