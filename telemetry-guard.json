@@ -7,6 +7,7 @@
     "src/release/ship-repo.ts",
     "examples/automation/build-pass.sh",
     "test/release/telemetry-guard.test.ts",
-    "test/telemetry/sealed-log.test.ts"
+    "test/telemetry/sealed-log.test.ts",
+    "src/telemetry/run-report.ts"
   ]
 }

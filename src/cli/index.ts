@@ -203,6 +203,7 @@ import {
   verifySealedLog,
   type TelemetrySnapshot,
 } from "../telemetry/sealed-log.js";
+import { appendRunReport, buildRunReport, formatRunReport, parseDeclaration, sessionsInTrace } from "../telemetry/run-report.js";
 import type { ToolSchema } from "../security/validateToolInput.js";
 import {
   formatRefusalCoverageCensus, refusalCoverageCensus,
@@ -2538,6 +2539,64 @@ program
     // result — and an automation has to learn that from the exit code rather than
     // off a report whose every clause reads NOT MET.
     if (!census.enoughPasses) process.exitCode = 1;
+  });
+
+program
+  .command("run-report")
+  .description(
+    "one run, folded: what the usage trace measured for a session (calls, failures by family, recoveries, nodes written) " +
+      "beside what the host declared it cost and what the agent declared about where it was stuck or guessed — the record " +
+      "behind improving the agent from its own runs (reads the trace; writes only with --write)",
+  )
+  .option("--vault <dir>", VAULT_OPTION_HELP)
+  .option("--session <id>", "the session to fold (default: the most recent session in the trace)")
+  .option("--list", "list every session in the trace with its call count, and stop")
+  .option(
+    "--declared <file>",
+    "JSON the host writes about the run: {model, tokens:{input,output,total}, toolUses, durationMs, " +
+      "account:{stuck:[], guesses:[], ruleConflicts:[]}} — kept as declared, never mixed into what was measured",
+  )
+  .option("--json", "print the report as JSON")
+  .option("--write", "append the report to .ost-agent/usage/runs.jsonl, beside the trace it folds")
+  .action((opts: { vault: string; session?: string; list?: boolean; declared?: string; json?: boolean; write?: boolean }) => {
+    // Not `buildPassContext`: this reads a log and answers a question about it, and a
+    // Vault handle would create the directory a mistyped path names.
+    const vault = path.resolve(opts.vault);
+    const events = readUsageEvents(vault);
+    const sessions = sessionsInTrace(events);
+    if (opts.list) {
+      if (sessions.length === 0) console.log("No session in the trace: every call here came from a surface that mints no session id (the CLI).");
+      for (const s of sessions) {
+        const mine = events.filter((e) => e.session === s);
+        console.log(`${s}  ${mine.length} call(s), ${mine.filter((e) => !e.ok).length} failed, first ${mine[0]?.ts ?? "?"}`);
+      }
+      return;
+    }
+    const session = opts.session ?? sessions[sessions.length - 1];
+    if (!session) {
+      console.error(`run-report: ${usageLogPath(vault)} holds no session — nothing to fold.`);
+      process.exitCode = 1;
+      return;
+    }
+    let declared: ReturnType<typeof parseDeclaration> = { problems: [] };
+    if (opts.declared) {
+      try {
+        declared = parseDeclaration(JSON.parse(fs.readFileSync(opts.declared, "utf8")));
+      } catch (e) {
+        console.error(`run-report: could not read ${opts.declared}: ${e instanceof Error ? e.message : String(e)}`);
+        process.exitCode = 1;
+        return;
+      }
+    }
+    const report = buildRunReport(events, session, declared);
+    if (!report) {
+      console.error(`run-report: no call in the trace carries session ${session}. Run with --list to see the sessions it holds.`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(opts.json ? JSON.stringify(report, null, 2) : formatRunReport(report));
+    for (const p of declared.problems) console.error(`run-report: declaration: ${p}`);
+    if (opts.write) console.error(`run-report: appended to ${appendRunReport(vault, report)}`);
   });
 
 program
