@@ -256,7 +256,7 @@ export function gateSolution(tree: readonly OstNode[], title: string, opts: Gate
     return {
       cleared: false,
       reason:
-        `"${title}" has ${open.contrary.length} refuted or inconclusive result(s) beneath it ` +
+        `"${title}" has ${open.contrary.length} refuted or inconclusive result(s) or contradicting evidence beneath it ` +
         `(${open.reviewed ? `${open.reviewed} at its last review` : "never reviewed"}) — review its standing with ` +
         `\`ost_review_standing\` (keep, revise or drop), weighing each: ${open.contrary.join("; ")}.`,
       debt,

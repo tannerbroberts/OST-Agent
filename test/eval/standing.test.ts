@@ -164,4 +164,48 @@ describe("minor contrary results pile up and reopen the decision above them", ()
     const r = { on: "2026-12-29", decision: "revise" as const, by: "agent:attended", note: "narrow it to weeknights", contrary: 3, weighed: [T2, T3] };
     expect(parseStandingLine(formatStandingLine(r))).toEqual(r);
   });
+
+  test("bad reports reopen the bet on their own, even while its only test still passes", async () => {
+    // The café case from the cold-agent check: an opt-in test passes, and then the
+    // people who opted in do not use the thing. No test fails, but the bet is wrong.
+    expect(gateSolution(v.readTree(), SOLUTION).cleared).toBe(true);
+    await call("ost_add_evidence", {
+      title: SOLUTION,
+      evidence: "week one: 2 of 10 children who installed it played twice",
+      why: "children installed it and then left it",
+      bears: "contradicts",
+    });
+    expect(open()).toEqual([]);
+    await call("ost_add_evidence", {
+      title: BELIEF,
+      evidence: "three parents say cartoons still win every night",
+      why: "the choice the belief predicts is not being made",
+      bears: "contradicts",
+    });
+    // Two contrary reports beneath the bet and its need; one on the belief itself.
+    expect(open()).toEqual([NEED, SOLUTION].sort());
+    expect(gateSolution(v.readTree(), SOLUTION).cleared).toBe(false);
+
+    // Evidence counts on the review the same way a test does: named as attached.
+    await expect(
+      call("ost_review_standing", { node: SOLUTION, decision: "keep", reasoning: "early days", weighed: [T1] }),
+    ).rejects.toThrow(/2 of 10 children/);
+    await call("ost_review_standing", {
+      node: SOLUTION,
+      decision: "revise",
+      reasoning: "the opt-in test measured installing, not choosing it night after night; both reports cut against the claim",
+      weighed: [
+        "week one: 2 of 10 children who installed it played twice",
+        "three parents say cartoons still win every night",
+      ],
+    });
+    expect(open()).not.toContain(SOLUTION);
+  });
+
+  test("supporting or unclear evidence does not count against a node", async () => {
+    for (const bears of ["supports", "unclear", "supports"]) {
+      await call("ost_add_evidence", { title: SOLUTION, evidence: `a note (${bears}) ${Math.random()}`, why: "x", bears });
+    }
+    expect(open()).toEqual([]);
+  });
 });

@@ -466,7 +466,8 @@ const AIM: Record<string, (n: number) => Record<string, unknown>> = {
     title: TEST,
     prose: "A driven rewrite.",
     why: "driven probe",
-    dropping: ["## Notes", "## Issues", "## Evidence", "## Criteria"],
+    // `## Evidence` is reserved, so an edit keeps it; naming it here would be refused.
+    dropping: ["## Notes", "## Issues", "## Criteria"],
   }),
   ost_merge_nodes: () => ({ from: SECOND_OPPORTUNITY, into: OPPORTUNITY, contribution: "One framing.", why: "driven probe" }),
   ost_flag_humans_required: () => ({ test: TEST, why: 'a person has to read it: "interview"' }),
@@ -478,7 +479,7 @@ const AIM: Record<string, (n: number) => Record<string, unknown>> = {
     weighed: ["INBOX:probe.md"],
     uncovered: "everything",
   }),
-  ost_add_evidence: () => ({ title: TEST, evidence: "INBOX:probe.md", why: "driven probe" }),
+  ost_add_evidence: () => ({ title: TEST, evidence: "INBOX:probe.md", why: "driven probe", bears: "supports" }),
   ost_sharpen_test: () => ({
     test: TEST,
     claim: "the deltas are countable",
