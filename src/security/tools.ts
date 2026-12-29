@@ -10,6 +10,7 @@
  * than a Zod-bound one, so the tool schemas do not couple us to a specific Zod
  * major version — or, now that the API-key runner is gone, to any model SDK.
  */
+import type { EvidenceBearing } from "../ost/evidence-lines.js";
 import { recordStandingReview, type StandingDecision } from "../eval/standing.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -1837,7 +1838,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
       name: "ost_review_standing",
       reversibility: "reversible",
       description:
-        "Review whether an Opportunity, Solution or Assumption still deserves its place, once refuted or inconclusive results have piled up beneath it. `ost_next_work` lists such nodes in `standingToReconsider` (two or more contrary results anywhere beneath, more than the last review saw), and a Solution listed there does not clear its build gate. Read every contrary result beneath the node and what it rests on, then decide: `keep` (the contrary results do not touch what the node claims — say why), `revise` (the node is right in part; after recording this, change it with `ost_edit_node` or split it), or `drop` (the evidence has turned against it; the node is deferred, which takes its branch out of the counts above it). Name EVERY contrary result beneath the node in `weighed` — the review is refused if one is missing, because a review closes only what it weighed. The review records how many contrary results it saw, so the next one beneath reopens the question. Small results adding up is exactly how a large initiative should be reconsidered: do not wave them off one at a time.",
+        "Review whether an Opportunity, Solution or Assumption still deserves its place, once refuted or inconclusive results, or evidence attached as contradicting, have piled up beneath it. `ost_next_work` lists such nodes in `standingToReconsider` (two or more contrary items anywhere beneath, more than the last review saw), and a Solution listed there does not clear its build gate. Read every contrary result beneath the node and what it rests on, then decide: `keep` (the contrary results do not touch what the node claims — say why), `revise` (the node is right in part; after recording this, change it with `ost_edit_node` or split it), or `drop` (the evidence has turned against it; the node is deferred, which takes its branch out of the counts above it). Name EVERY contrary item beneath the node in `weighed` — a test by its title, evidence as it was attached — the review is refused if one is missing, because a review closes only what it weighed. The review records how many contrary results it saw, so the next one beneath reopens the question. Small results adding up is exactly how a large initiative should be reconsidered: do not wave them off one at a time.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -1878,22 +1879,31 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
       name: "ost_add_evidence",
       reversibility: "reversible",
       description:
-        "Attach a piece of evidence to an Assumption or an AssumptionTest after it was created — the inbox note from a later interview, a survey export, a URL, a person's account in a sentence — and REOPEN every verdict resting on it. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
+        "Attach a piece of evidence to a node after it was created — the inbox note from a later interview, a survey export, a URL, a person's account in a sentence — and say whether it supports, contradicts, or leaves unclear what the node CLAIMS. On an Assumption or an AssumptionTest it REOPENS every verdict resting on it. Evidence that contradicts counts on its own toward reopening the node and every node above it (`standingToReconsider`), even when the node's tests still pass — a test can measure the wrong thing (sign-ups, not use), and the reports beside it are how the tree finds out. Judge `bears` against the claim, not against the test, and never file contrary evidence as `unclear` to keep a decision standing. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
         properties: {
-          title: { type: "string", description: "Title of the Assumption or AssumptionTest the evidence bears on." },
+          title: {
+            type: "string",
+            description: "Title of the node the evidence bears on: an AssumptionTest or Assumption (reopens the verdicts resting on it), or a Solution or Opportunity.",
+          },
           evidence: {
             type: "string",
             description: "The evidence, one line: a record id (e.g. INBOX:2026-12-20-interviews.md), a URL, or a short account of what was observed and by whom.",
           },
-          why: { type: "string", description: "How it bears on the assumption — what it supports or contradicts." },
+          why: { type: "string", description: "How it bears on the node — what it supports or contradicts." },
+          bears: {
+            type: "string",
+            enum: ["supports", "contradicts", "unclear"],
+            description:
+              "Whether the evidence supports the node, contradicts it, or leaves it unclear — judged against what the node CLAIMS, not against whether its test passed. Contradicting evidence counts toward reopening the node and every node above it.",
+          },
         },
-        required: ["title", "evidence", "why"],
+        required: ["title", "evidence", "why", "bears"],
       },
-      run: async (input: { title: string; evidence: string; why: string }) => {
-        const { line, reopened } = ctx.vault.addEvidence(input.title, input.evidence, input.why);
+      run: async (input: { title: string; evidence: string; why: string; bears: EvidenceBearing }) => {
+        const { line, reopened } = ctx.vault.addEvidence(input.title, input.evidence, input.why, input.bears);
         const tail = reopened.length
           ? `Reopened ${reopened.length} test(s) for reconsideration: ${reopened.join("; ")}.`
           : "No test rests on this node yet, so nothing was reopened.";
