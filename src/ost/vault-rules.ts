@@ -59,6 +59,25 @@ export const HUMAN_ONLY_WRITES: readonly { command: string; does: string }[] = [
   { command: "ost-agent lane --set", does: "moves a test to a less cautious lane (the agent can only move it to humans-required)" },
 ];
 
+/**
+ * The agent's write tools and the arguments each requires — the shapes a cold
+ * agent had to guess at (2026-12-29). Held to the tools' own schemas by
+ * `test/ost/vault-rules.test.ts`, so a renamed or newly required argument fails
+ * the build instead of leaving this list wrong.
+ */
+export const AGENT_WRITE_TOOLS: readonly { tool: string; args: readonly string[]; does: string }[] = [
+  { tool: "ost_create_node", args: ["title", "layer", "parent", "body", "evidence"], does: "writes a node under its parent (tests also take `threshold` and an `instrument` or `humansRequired`)" },
+  { tool: "ost_sharpen_test", args: ["test", "claim", "measure", "threshold", "why"], does: "gives a test a claim, a measure and a bar" },
+  { tool: "ost_judge_test", args: ["test", "verdict", "reasoning", "reading", "weighed", "uncovered"], does: "records the agent's verdict against the bar" },
+  { tool: "ost_add_evidence", args: ["title", "evidence", "why", "bears"], does: "attaches later evidence; `bears` is supports, contradicts or unclear" },
+  { tool: "ost_review_standing", args: ["node", "decision", "reasoning", "weighed"], does: "keeps, revises or drops a node once contrary items pile up beneath it" },
+  { tool: "ost_flag_humans_required", args: ["test", "why"], does: "says only people can answer a test" },
+  { tool: "ost_set_instrument", args: ["test", "instrument", "why"], does: "gives a test one command whose exit code answers it" },
+  { tool: "ost_link_nodes", args: ["parent", "child"], does: "hangs an existing node under a parent" },
+  { tool: "ost_annotate", args: ["title", "issue"], does: "notes a problem on a node without changing it" },
+  { tool: "ost_edit_node", args: ["title", "prose", "why"], does: "rewrites a node's prose; reserved sections are kept" },
+];
+
 /** Render the rules file. Pure: the same code always renders the same bytes. */
 export function renderVaultRules(): string {
   const L: string[] = [GENERATED_MARK, "", "# How this vault works", ""];
@@ -155,6 +174,19 @@ export function renderVaultRules(): string {
     "(drop defers the node) — and must name every contrary item beneath the node. The review records how many it saw, so",
     "the next contrary item reopens the question.",
     "",
+    "## Where a new report goes",
+    "",
+    "Ask first whether the report is a run of an existing test: it measured what that test's measure names, against",
+    "its bar. Then it is a **verdict** — a person's goes in with `ost-agent result`, and the agent's reading of evidence",
+    "already in the tree with `ost_judge_test`.",
+    "",
+    "Otherwise it is **evidence**. Attach it with `ost_add_evidence` to the most specific node whose claim it speaks",
+    "to: a test (what that test measures), an Assumption (whether that belief holds), a Solution (whether the idea",
+    "works as a whole), an Opportunity (whether the need is real). Every node above it counts it, so attaching it low",
+    "counts for all of them, and attaching it too high leaves the nodes beneath it unaware. If the claim it speaks to",
+    "is not in the tree yet, write that Assumption first. If the report is a number no test measures, write the test",
+    "with its bar before recording the report against it, and say that the bar was set after the report arrived.",
+    "",
     "## Checking your own reasoning",
     "",
     "Before you write a verdict, a standing review or a new test, check it the way a careful reviewer would:",
@@ -171,14 +203,23 @@ export function renderVaultRules(): string {
     "## Sections only the tools write",
     "",
     `These headings are reserved — no hand edit or free-text tool argument may add or remove them: ${RESERVED_HEADINGS.map((h) => `\`${h}\``).join(", ")}.`,
-    "`## History` is append-only: every change to a node adds a dated line, and none is ever edited or deleted.",
+    "`## History` is append-only: every change a tool makes adds a dated line, and none is ever edited or deleted.",
+    "",
+    "## The agent's tools",
+    "",
+    "Every argument listed is required. Free-text arguments may not contain a reserved heading.",
+    "",
+  );
+  for (const t of AGENT_WRITE_TOOLS) L.push(`- \`${t.tool}\`(${t.args.map((a) => `\`${a}\``).join(", ")}) — ${t.does}`);
+  L.push(
     "",
     "## Writes only a person makes",
     "",
     "If you are an agent without these commands or tools, do not hand-write what they would write. Put the person's",
-    "result or the new evidence in your report (or a note in the inbox folder named in `ost.config.yaml`) with the",
-    "exact command to record it. Nodes you write by hand are fine, but `ost-agent check` will list them as written",
-    "outside the tools, and they will carry no `## History` until a tool next touches them.",
+    "result or the new evidence in your report with the exact command or tool call to record it. That report is",
+    "enough: the inbox folder (`inbox` in `ost.config.yaml`) is for notes a person drops in, and it may be outside",
+    "this folder. Nodes you write by hand are fine, but `ost-agent check` will list them as written outside the",
+    "tools, and they will carry no `## History` until a tool next touches them.",
     "",
   );
   for (const w of HUMAN_ONLY_WRITES) L.push(`- \`${w.command}\` — ${w.does}`);
@@ -187,8 +228,9 @@ export function renderVaultRules(): string {
     "## Checking your work",
     "",
     "`ost-agent check` runs every structural rule and names each violation; `ost-agent next-work` (or the",
-    "`ost_next_work` tool) lists what is outstanding and says when the tree is done. `.ost-agent/BRIEFING.md` is the",
-    "tree's current state in prose.",
+    "`ost_next_work` tool) lists what is outstanding and says when the tree is done. Once `ost-agent briefing` has run,",
+    "`.ost-agent/BRIEFING.md` holds the tree's current state in prose; until then it does not exist, and `next-work` is",
+    "the place to look.",
     "",
   );
   return L.join("\n");
