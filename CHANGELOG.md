@@ -12,8 +12,8 @@
   have rebuilt; with `OST_TELEMETRY_ROOTS` set it also snapshots those folders, denies them to the
   worker's Edit tool, and refuses to ship if anything there was rewritten. `ost-agent ship` refuses a
   branch that touches a path in `telemetry-guard.json`, read from the merge target as well as the
-  branch so a branch cannot shorten its own list; the guard's own code, `ship-repo.ts` and
-  `build-pass.sh` are on it. Not covered, and said so in the module: a well-formed forged append (no
+  branch so a branch cannot shorten its own list; the guard's own code, `ship-repo.ts`,
+  `build-pass.sh` and `run-report.ts` (the scorer of instance telemetry) are on it. Not covered, and said so in the module: a well-formed forged append (no
   secret exists on a one-account machine), and pull requests merged without `ship`.
 
 - **The build loop writes the missing spec first, so a test that names an unwritten spec now
