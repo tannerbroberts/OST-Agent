@@ -137,6 +137,14 @@ export const HISTORY_HEADING = "## History";
 export const JUDGEMENTS_HEADING = "## Judgements";
 
 /**
+ * The heading evidence attached after the fact lives under (`ost_add_evidence`).
+ * NOT reserved: a line here claims nothing a gate reads — it is a citation, and
+ * the act of adding one through the tool is what reopens verdicts. Named here so
+ * the writer and the reader that counts its citations as mapped share one spelling.
+ */
+export const EVIDENCE_HEADING = "## Evidence";
+
+/**
  * Headings only the human/CLI path may author.
  *
  * `## Results` is B1: `hasRecordedResult` clears `gateSolution`, backs a

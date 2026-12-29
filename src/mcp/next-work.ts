@@ -47,6 +47,7 @@ import { VARIATION_DIMENSIONS, type VariationAssignment } from "../knowledge/for
 import { buildIdeationRound, roundAssignments, type IdeationArm } from "../knowledge/blind-ideation.js";
 import { CAUTIOUS_LANE, isLane, type LaneId } from "../knowledge/lanes.js";
 import { hasRecordedResult, hasVerdict, needsReconsidering } from "../eval/evidence-debt.js";
+import { entriesUnder, EVIDENCE_HEADING } from "../ost/headings.js";
 import { unmetPrerequisites } from "../ost/prerequisites.js";
 import { solutionsAwaitingObservation, solutionsMissingInstruments } from "../eval/buildable.js";
 import { DATA_FRAME, frameData } from "../security/framing.js";
@@ -1310,6 +1311,16 @@ export function computeNextWork(
   const evidence = readEvidence(dir);
   const storedEvidenceIds = new Set(evidence.map((e) => e.id));
   const citedSources = new Set(tree.map((n) => n.source).filter((s): s is string => !!s));
+  // Evidence attached after creation (`ost_add_evidence`) is mapped too: it was
+  // read and placed on the assumption or test it bears on, which is the whole of
+  // what mapping asks. Only an exact stored id counts, the same equality `source`
+  // is held to, so a line that merely mentions an id in passing maps nothing.
+  for (const n of tree) {
+    for (const entry of entriesUnder(n.body ?? "", EVIDENCE_HEADING)) {
+      const cited = entry.replace(/^\d{4}-\d{2}-\d{2}\s+/, "").split(" \u2014 ")[0].trim();
+      if (storedEvidenceIds.has(cited)) citedSources.add(cited);
+    }
+  }
 
   // The signatures a MAPPED record already carries — the only thing an unmapped
   // item is allowed to be aged out for saying again. Built from `evidence`
