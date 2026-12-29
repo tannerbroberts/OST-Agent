@@ -21,6 +21,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { branchCoverageRefusals } from "./gate-coverage.js";
+import { branchTelemetryGuardRefusals } from "./telemetry-guard.js";
 import { artifactSubject, committedSize, scopeRefusals } from "./gate-scope.js";
 import { DECLARED_ARTIFACTS, declaredScope } from "./gate-scope.declared.js";
 import { classifySync, parseDivergence, type Divergence } from "./push-first.js";
@@ -242,6 +243,14 @@ export function ship(opts: ShipOptions): ShipOutcome {
   const coverage = branchCoverageRefusals(repo, defaultBranch, run);
   if (coverage.length > 0) {
     return { shipped: false, refusals: coverage, gateRuns: [], summary: summarize(state.branch, coverage, []) };
+  }
+
+  // Same funnel, same reason: a branch that changed how telemetry is sealed or
+  // scored has changed the measurement, and a green gate afterwards proves only
+  // that the new measurement likes the new code. See `telemetry-guard.ts`.
+  const guarded = branchTelemetryGuardRefusals(repo, defaultBranch, run);
+  if (guarded.length > 0) {
+    return { shipped: false, refusals: guarded, gateRuns: [], summary: summarize(state.branch, guarded, []) };
   }
 
   // Which gates apply is decided by what the branch actually touched, read

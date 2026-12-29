@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 3008856,
-    "sha256": "23218301205c1bc167490266849663649c43e7c2fd1574d94633f10ff5b70cd9"
+    "bytes": 3020455,
+    "sha256": "002e5089d5613c4b77c746927dc7d6c8471a7184183411f6e2292ad674e5dd5a"
   },
   "capabilities": [
     {
@@ -471,6 +471,11 @@
       "name": "symbols",
       "surface": "cli-command",
       "fingerprint": "0f49653beab6e906cd69a4776c127aef078c2406590a209ce06e32b7892def55"
+    },
+    {
+      "name": "telemetry",
+      "surface": "cli-command",
+      "fingerprint": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
     },
     {
       "name": "threshold-refusal-census",
