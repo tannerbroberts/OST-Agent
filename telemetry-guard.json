@@ -8,6 +8,13 @@
     "examples/automation/build-pass.sh",
     "test/release/telemetry-guard.test.ts",
     "test/telemetry/sealed-log.test.ts",
-    "src/telemetry/run-report.ts"
+    "src/telemetry/run-report.ts",
+    "eval/harness-gate.json",
+    "eval/harness-scores.jsonl",
+    "src/eval/harness-gate/",
+    "scripts/harness-gate.ts",
+    "src/eval/golden-set.ts",
+    ".github/workflows/harness-gate.yml",
+    "test/eval/harness-gate.test.ts"
   ]
 }

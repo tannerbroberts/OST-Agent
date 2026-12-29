@@ -120,6 +120,10 @@ plugin install invoke the committed bundle directly —
 `node "$CLAUDE_PLUGIN_ROOT/dist/ost-agent.mjs" check` — exactly as the README's operator
 section describes.
 
+One more check sits beside these, on the harness rather than on a tree: a telemetry-driven
+change to the skill, rules or loop merges only if it beats the current harness on held-out
+tasks beyond run-to-run noise. See [harness-gate.md](harness-gate.md).
+
 `ost-agent check` is layer 1 and nothing more: a clean run says the tree is *well-formed*,
 not that it is *good*. **There is no command that scores faithfulness or usefulness. If
 you are looking for one because a document told you it exists, that document is this one,

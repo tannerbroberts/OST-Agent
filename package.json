@@ -34,6 +34,7 @@
     "dev": "tsx src/cli/index.ts",
     "gen:skill": "tsx scripts/gen-skill.ts",
     "typecheck:touched": "tsx scripts/typecheck-touched.ts",
+    "harness-gate": "tsx scripts/harness-gate.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
