@@ -138,9 +138,13 @@ export const JUDGEMENTS_HEADING = "## Judgements";
 
 /**
  * The heading evidence attached after the fact lives under (`ost_add_evidence`).
- * NOT reserved: a line here claims nothing a gate reads — it is a citation, and
- * the act of adding one through the tool is what reopens verdicts. Named here so
- * the writer and the reader that counts its citations as mapped share one spelling.
+ *
+ * Reserved since evidence began saying which way it bears (2026-12-29): a line
+ * marked `contradicts` counts toward a node's standing, and the build gate reads
+ * that. Adding a line only ever adds to the count, but an edit that could REMOVE
+ * one could quietly take a contrary report out of a decision's reckoning, so the
+ * section is carried across rewrites like the other reserved ones and written
+ * only by `Vault.addEvidence`.
  */
 export const EVIDENCE_HEADING = "## Evidence";
 
@@ -184,6 +188,7 @@ export const RESERVED_HEADINGS: readonly string[] = Object.freeze([
   OUTCOME_SIGNAL_HEADING,
   JUDGEMENTS_HEADING,
   STANDING_HEADING,
+  EVIDENCE_HEADING,
 ]);
 
 /**

@@ -159,6 +159,7 @@ describe("new evidence forces reconsideration", () => {
       title: BELIEF,
       evidence: "INBOX:2026-12-27-second-round.md",
       why: "five more interviews, most of them naming the app store",
+      bears: "contradicts",
     });
     expect(out).toContain(`Reopened 1 test(s)`);
     const t = node(TEST);
@@ -172,7 +173,7 @@ describe("new evidence forces reconsideration", () => {
 
   test("a fresh judgement against the new evidence clears it", async () => {
     await judge();
-    await call("ost_add_evidence", { title: TEST, evidence: "INBOX:later.md", why: "contradicts" });
+    await call("ost_add_evidence", { title: TEST, evidence: "INBOX:later.md", why: "contradicts", bears: "contradicts" });
     await judge("inconclusive");
     const t = node(TEST);
     expect(currentVerdict(t)).toMatchObject({ source: "agent", verdict: "inconclusive", evidenceVersion: 1 });
@@ -203,8 +204,11 @@ describe("new evidence forces reconsideration", () => {
     expect(computeNextWork(v, dir, 1).unmappedEvidence.map((e) => e.id)).not.toContain(id);
   });
 
-  test("evidence goes only on the nodes a verdict rests on", () => {
-    expect(() => v.addEvidence(SOLUTION, "x", "y")).toThrow(/Assumption or an AssumptionTest/);
+  test("evidence on a Solution reopens no verdict; evidence never goes on the Outcome", () => {
+    recordResult(dir, { test: TEST, verdict: "supported", reading: "8 of 10", cites: ["the notes"], note: "8 of 10", by: "Tanner", uncovered: "one school" });
+    expect(v.addEvidence(SOLUTION, "a report", "bears on the idea", "supports").reopened).toEqual([]);
+    expect(hasRecordedResult(node(TEST))).toBe(true);
+    expect(() => v.addEvidence(OUTCOME, "x", "y")).toThrow(/Opportunity, a Solution, an Assumption or an AssumptionTest/);
   });
 });
 

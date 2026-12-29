@@ -66,6 +66,7 @@ import { foldAuthorship, type Writer } from "./authorship.js";
 import { canonicalTitle, fileNameForTitle, sanitizeTitle } from "./sanitize.js";
 import { cycleFromAdding } from "./prerequisites.js";
 import { EVIDENCE_HEADING, isHeadingLine, reservedHeadingIn } from "./headings.js";
+import { EVIDENCE_BEARINGS, EVIDENCE_LAYERS, formatEvidenceLine, type EvidenceBearing } from "./evidence-lines.js";
 import { joinReservedSections, splitReservedSections } from "./sections.js";
 import { assertSectionsAccountedFor } from "./section-accounting.js";
 import {
@@ -821,19 +822,34 @@ export class Vault {
    * what this method guarantees is that nobody's earlier verdict silently
    * outlives it.
    */
-  addEvidence(title: string, evidence: string, why: string): { line: string; reopened: string[] } {
+  addEvidence(
+    title: string,
+    evidence: string,
+    why: string,
+    bears?: EvidenceBearing,
+  ): { line: string; reopened: string[] } {
     assertWritableContent(`evidence on "${title}"`, evidence);
     assertWritableNote(`the reason evidence was added to "${title}"`, why);
+    if (/\n/.test(evidence.trim())) throw new Error("evidence must be one line");
+    if (bears !== undefined && !(EVIDENCE_BEARINGS as readonly string[]).includes(bears)) {
+      throw new Error(`"${bears}" is not how evidence bears — use one of: ${EVIDENCE_BEARINGS.join(", ")}`);
+    }
     const node = this.read(title);
-    if (node.layer !== "Assumption" && node.layer !== "AssumptionTest") {
+    if (!EVIDENCE_LAYERS.includes(node.layer)) {
       throw new Error(
-        `"${title}" is a ${node.layer} — evidence is added to an Assumption or an AssumptionTest, the nodes a verdict rests on`,
+        `"${title}" is a ${node.layer} — evidence is added to an Opportunity, a Solution, an Assumption or an AssumptionTest`,
       );
     }
-    const line = `- ${isoToday()} ${evidence.trim()} \u2014 ${why.trim()}`;
+    const line = formatEvidenceLine({ on: isoToday(), evidence: evidence.trim(), why: why.trim(), bears });
     node.body = appendUnderHeading(node.body, EVIDENCE_HEADING, line);
     this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node, "machine")));
-    const reopened = this.reopenTests(this.testsRestingOn(title), `evidence added to "${node.title}": ${evidence.trim()}`);
+    // A verdict rests on its test and its assumption, so evidence there reopens
+    // it. Evidence on a Solution or an Opportunity reopens no verdict; when it
+    // contradicts, it counts toward that node's standing instead.
+    const reopened =
+      node.layer === "Assumption" || node.layer === "AssumptionTest"
+        ? this.reopenTests(this.testsRestingOn(title), `evidence added to "${node.title}": ${evidence.trim()}`)
+        : [];
     return { line, reopened };
   }
 

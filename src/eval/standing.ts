@@ -11,7 +11,9 @@
  *
  * So the count is kept. For every Opportunity, Solution and Assumption, the tests
  * anywhere beneath it whose current answer is `refuted` or `inconclusive` are
- * counted. Once {@link STANDING_THRESHOLD} or more have piled up, and more than
+ * counted, and so is every piece of evidence attached to it or beneath it as
+ * contradicting (`ost_add_evidence` with `bears: contradicts`) — bad reports
+ * count on their own, even where the only test measured something else. Once {@link STANDING_THRESHOLD} or more have piled up, and more than
  * the last review of that node saw, the node's standing is open: it is listed in
  * `ost_next_work`'s `standingToReconsider`, which blocks `done`, and a Solution
  * in that state does not clear its build gate. It closes only when someone
@@ -27,6 +29,7 @@ import type { OstNode } from "../ost/node.js";
 import { STANDING_HEADING } from "../ost/headings.js";
 import type { Vault } from "../ost/vault.js";
 import { answerOf } from "./evidence-debt.js";
+import { contradictingEvidence } from "../ost/evidence-lines.js";
 
 export { STANDING_HEADING };
 
@@ -121,6 +124,10 @@ export function contraryBeneath(tree: readonly OstNode[]): Map<string, string[]>
     // A deferred branch has been dropped; what lies under it no longer bears on
     // the nodes above.
     if (node.status !== "deferred") {
+      // Evidence attached as contradicting counts on its own, whatever the tests
+      // say: a test can keep passing a bar that measures the wrong thing while
+      // the reports that the idea is not working pile up beside it.
+      for (const e of contradictingEvidence(node)) out.add(e);
       for (const child of node.links) for (const t of walk(child)) out.add(t);
     }
     visiting.delete(title);
@@ -197,8 +204,8 @@ export function recordStandingReview(
   const missed = contrary.filter((t) => !lower.some((w) => w.includes(t.toLowerCase())));
   if (missed.length) {
     throw new Error(
-      `refusing the review of "${filing.node}": it does not name ${missed.length} contrary result(s) beneath it — ` +
-        `${missed.join("; ")}. Read each and name it in \`weighed\`; a review closes only what it weighed.`,
+      `refusing the review of "${filing.node}": it does not name ${missed.length} contrary result(s) or contradicting evidence beneath it — ` +
+        `${missed.join("; ")}. Read each and name it in \`weighed\` (a test by its title, evidence as it was attached); a review closes only what it weighed.`,
     );
   }
   const on = filing.on ?? new Date().toISOString().slice(0, 10);

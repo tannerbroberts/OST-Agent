@@ -29,6 +29,7 @@ import { gateSolution, hasRecordedResult } from "../../src/eval/evidence-debt.js
 import { MCP_TOOL_NAMES } from "../../src/mcp/server.js";
 import {
   declaresHeading,
+  EVIDENCE_HEADING,
   HISTORY_HEADING,
   INSTRUMENT_LOG_HEADING,
   OUTCOME_SIGNAL_HEADING,
@@ -396,6 +397,11 @@ describe("the guard and the readers cannot drift apart", () => {
     // line forged in prose could wave off every contrary result at once. It is
     // written only by `eval/standing.ts`'s `recordStandingReview`, through the one
     // tool that demands every contrary result be named.
+    // `## Evidence` is the ninth: since evidence says which way it bears, a line
+    // marked `contradicts` counts toward a node's standing, which the build gate
+    // reads. Adding one only adds to the count, but a rewrite that dropped one
+    // would take a contrary report out of the reckoning, so it is carried across
+    // rewrites and written only by `Vault.addEvidence`.
     expect([...RESERVED_HEADINGS]).toEqual([
       RESULTS_HEADING,
       UNCOVERED_HEADING,
@@ -405,6 +411,7 @@ describe("the guard and the readers cannot drift apart", () => {
       OUTCOME_SIGNAL_HEADING,
       JUDGEMENTS_HEADING,
       STANDING_HEADING,
+      EVIDENCE_HEADING,
     ]);
   });
 
