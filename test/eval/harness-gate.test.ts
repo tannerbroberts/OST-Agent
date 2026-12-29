@@ -17,6 +17,7 @@ import { appendOnlyViolations, opaqueId, parseLedger, type ScoreRecord } from ".
 import { minimumDetectableEffect, pooledWithinSd, signFlipTest, tasksNeeded } from "../../src/eval/harness-gate/stats.js";
 import { evaluateHarnessChange } from "../../src/eval/harness-gate/gate.js";
 import { changeScope, enforcementFor, hasTrailer, policyViolations } from "../../src/eval/harness-gate/policy.js";
+import { CONDITIONAL_GATES } from "../../src/release/gates.declared.js";
 
 /**
  * The harness gate: a telemetry-driven change to the harness merges only if it
@@ -63,6 +64,18 @@ describe("config", () => {
       expect(tracked.some((f) => matchesGlob(f, pattern)), pattern).toBe(true);
     }
     expect(CONFIG.test.alpha).toBe(0.05);
+  });
+
+  test("ost-agent ship runs the gate for every harness file and the ledger", () => {
+    // gates.declared.ts takes no imports, so its trigger mirrors harnessPaths by
+    // hand; this is what stops the two drifting apart.
+    const gate = CONDITIONAL_GATES.find((g) => g.name === "harness-gate")!;
+    expect(gate.argv).toEqual(["npm", "run", "--silent", "harness-gate", "--", "check", "--base", "origin/main"]);
+    const tracked = execFileSync("git", ["ls-files"], { cwd: REPO }).toString().split("\n").filter(Boolean);
+    const missed = tracked.filter((f) => isHarnessPath(f, CONFIG) && !gate.when([f]));
+    expect(missed).toEqual([]);
+    expect(gate.when([CONFIG.ledger])).toBe(true);
+    expect(gate.when(["README.md", "src/ost/search.ts"])).toBe(false);
   });
 
   test("glob semantics: ** crosses directories, * does not", () => {
