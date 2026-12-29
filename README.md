@@ -555,6 +555,8 @@ When evidence arrives that bears on an existing assumption or test, `ost_add_evi
 
 Only a line in the verdict shape is a verdict. A free-form `## Results` block, or `status: validated` without the promotion `ost-agent promote` records in `## History`, counts for nothing, and `ost-agent check` names both (`malformed-verdict`, `validated-without-promotion`).
 
+**Every vault states its own rules.** `ost-agent init` writes a `README` file at the vault root, and `ost-agent briefing` rewrites it: the node types and which may hang under which, every frontmatter field and its allowed values, the verdict line format with an example, the reconsideration path, the reserved sections, and the writes only a person makes. It is rendered from the same constants the tools enforce, so it cannot drift from them, and the Outcome node carries one line pointing at it. An agent handed the folder and nothing else can write into it correctly. A `README` you wrote yourself is never overwritten.
+
 A gate is only passable if results can be recorded, so `ost-agent result` is the human's half:
 
 ```bash

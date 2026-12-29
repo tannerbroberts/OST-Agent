@@ -7,6 +7,7 @@
  * is deterministic, needs no model, and is the one write that has to happen
  * before anything else — including the MCP server — has a tree to read.
  */
+import { RULES_POINTER, writeVaultRules } from "../ost/vault-rules.js";
 import fs from "node:fs";
 import path from "node:path";
 import { defaultConfigYaml } from "../config/schema.js";
@@ -323,11 +324,16 @@ export async function initVault(dir: string, outcome: string, outcomeTitle?: str
       // The mandate is a decision from inside the building, not a finding about
       // the world — it sits at the ladder's floor like any other assertion.
       evidence: FLOOR_RUNG,
-      // the mandate the system optimizes toward; human-set, tuned via set-outcome
-      body: ctx.config.outcome,
+      // the mandate the system optimizes toward; human-set, tuned via set-outcome.
+      // The pointer beneath it is how a cold agent — which reads the Outcome
+      // first — finds the vault's own statement of how to write into it.
+      body: `${ctx.config.outcome}\n\n${RULES_POINTER}`,
     });
     outcomeCreated = true;
   }
+
+  // Before the commit, so the vault's first commit already explains itself.
+  writeVaultRules(abs);
 
   recordInitInTrace(abs);
 

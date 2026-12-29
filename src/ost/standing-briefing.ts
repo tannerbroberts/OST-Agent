@@ -28,6 +28,7 @@
  * actually answer questions about their own tree from this file is a
  * humans-required test, and no green here settles it.
  */
+import { writeVaultRules } from "./vault-rules.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { OstNode } from "./node.js";
@@ -198,5 +199,9 @@ export function regenerateStandingBriefing(vaultDir: string, tree: readonly OstN
   const p = standingBriefingPath(vaultDir);
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, composeStandingBriefing(tree, today));
+  // The vault's rules file rides on the same regeneration, so it cannot drift
+  // from the code that enforces the rules it states (an operator's own
+  // README is left alone — see writeVaultRules).
+  writeVaultRules(vaultDir);
   return p;
 }

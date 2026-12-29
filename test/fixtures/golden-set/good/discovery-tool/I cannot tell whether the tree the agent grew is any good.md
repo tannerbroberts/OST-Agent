@@ -4,8 +4,9 @@ status: unvalidated
 source: "INTERVIEW:pm-01"
 created: '2026-08-20'
 evidence: stated
+authorship: machine
 ---
-#Opportunity #evidence/stated
+#Opportunity #unvalidated #evidence/stated
 [[A scored baseline of known-good trees the build compares against]]
 
 I read the tree the agent produced and I have no way to say whether it is better or worse than last week's. Every node looks plausible on its own, and nothing tells me which ones are wrong.

@@ -56,6 +56,7 @@
  * tree; nothing here can red a real vault, and every red is cleared by changing
  * the code or by adding the new writer to the register with its reason.
  */
+import { VAULT_RULES_FILE } from "../../src/ost/vault-rules.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -490,6 +491,11 @@ describe("the unattended surface writes no policy into the vault", () => {
       if (rel === CONFIG_FILENAME) return false;
       if (rel === path.join(".claude", "settings.json")) return false;
       if (rel === ".mcp.json") return false;
+      // `README` is the vault's statement of its own rules, written by `init`
+      // and `briefing` and rendered wholly from the code's constants
+      // (src/ost/vault-rules.ts) — there is no input to it the surface controls,
+      // so it cannot carry policy, only the rules the code already enforces.
+      if (rel === VAULT_RULES_FILE) return false;
       return path.dirname(rel) !== "." || !rel.endsWith(".md");
     });
     expect(stray).toEqual([]);
