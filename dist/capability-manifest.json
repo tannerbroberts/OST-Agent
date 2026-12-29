@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 2996616,
-    "sha256": "7632d9eb7736c91991f9053d087f156c97946b84d555ea95d1b21d5bf48ed8db"
+    "bytes": 3030280,
+    "sha256": "5c5bc4a872fd3203a0fc80f62b5a4fe09e4c0eb226081d07442595e0a1430269"
   },
   "capabilities": [
     {
@@ -595,7 +595,7 @@
     {
       "name": "ost_next_work",
       "surface": "mcp-tool",
-      "fingerprint": "8c72a1c9e1269e4f6cefe4b7c68b06029c61fbf2fc64f8d6a09dd61b928e5ec4"
+      "fingerprint": "1331e376a216beb636aeffce4f88c5d8a26974f9fae35615b32b1d109ab1eb39"
     },
     {
       "name": "ost_rank_source",

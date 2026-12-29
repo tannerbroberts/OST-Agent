@@ -10,6 +10,7 @@
  * hangs from. So the bootstrap message routes the human decision (the outcome)
  * back to the human and names the exact command; it never offers to pick one.
  */
+import { rulesForSweep } from "../knowledge/skill-modules.js";
 import fs from "node:fs";
 import path from "node:path";
 import { configPath } from "../config/load.js";
@@ -95,5 +96,6 @@ export function bootstrapNextWork(r: VaultNotReady): Record<string, unknown> {
     vault: r.vault,
     message: r.message,
     nextStep: r.nextStep,
+    ...rulesForSweep({ bootstrap: true }),
   };
 }
