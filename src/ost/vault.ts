@@ -65,7 +65,7 @@ import { quarantineNode, type QuarantinedNode } from "./quarantine.js";
 import { foldAuthorship, type Writer } from "./authorship.js";
 import { canonicalTitle, fileNameForTitle, sanitizeTitle } from "./sanitize.js";
 import { cycleFromAdding } from "./prerequisites.js";
-import { isHeadingLine, reservedHeadingIn } from "./headings.js";
+import { EVIDENCE_HEADING, isHeadingLine, reservedHeadingIn } from "./headings.js";
 import { joinReservedSections, splitReservedSections } from "./sections.js";
 import { assertSectionsAccountedFor } from "./section-accounting.js";
 import {
@@ -788,7 +788,7 @@ export class Vault {
       );
     }
     const line = `- ${isoToday()} ${evidence.trim()} \u2014 ${why.trim()}`;
-    node.body = appendUnderHeading(node.body, "## Evidence", line);
+    node.body = appendUnderHeading(node.body, EVIDENCE_HEADING, line);
     this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node, "machine")));
     const reopened = this.reopenTests(this.testsRestingOn(title), `evidence added to "${node.title}": ${evidence.trim()}`);
     return { line, reopened };

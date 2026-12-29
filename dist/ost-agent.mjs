@@ -34159,6 +34159,7 @@ var RETRACTION_HEADING = "## Retraction";
 var OUTCOME_SIGNAL_HEADING = "## Outcome Signal";
 var HISTORY_HEADING = "## History";
 var JUDGEMENTS_HEADING = "## Judgements";
+var EVIDENCE_HEADING = "## Evidence";
 var RESERVED_HEADINGS = Object.freeze([
   RESULTS_HEADING,
   UNCOVERED_HEADING,
@@ -41187,7 +41188,7 @@ ${section.trim()}`;
       );
     }
     const line = `- ${isoToday()} ${evidence.trim()} \u2014 ${why.trim()}`;
-    node2.body = appendUnderHeading(node2.body, "## Evidence", line);
+    node2.body = appendUnderHeading(node2.body, EVIDENCE_HEADING, line);
     this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node2, "machine")));
     const reopened = this.reopenTests(this.testsRestingOn(title), `evidence added to "${node2.title}": ${evidence.trim()}`);
     return { line, reopened };
@@ -49178,6 +49179,12 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
   const evidence = readEvidence(dir);
   const storedEvidenceIds = new Set(evidence.map((e) => e.id));
   const citedSources = new Set(tree.map((n) => n.source).filter((s) => !!s));
+  for (const n of tree) {
+    for (const entry of entriesUnder(n.body ?? "", EVIDENCE_HEADING)) {
+      const cited = entry.replace(/^\d{4}-\d{2}-\d{2}\s+/, "").split(" \u2014 ")[0].trim();
+      if (storedEvidenceIds.has(cited)) citedSources.add(cited);
+    }
+  }
   const mappedSignatures = new Set(
     evidence.filter((e) => citedSources.has(e.id)).map((e) => contentSignature(e.body))
   );

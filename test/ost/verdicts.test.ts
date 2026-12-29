@@ -32,6 +32,7 @@ import { checkInvariants } from "../../src/eval/invariants.js";
 import { recordResult } from "../../src/ost/results.js";
 import { currentVerdict, parseVerdictLine, formatVerdictLine, readVerdicts } from "../../src/ost/verdicts.js";
 import type { Vault } from "../../src/ost/vault.js";
+import { writeEvidence } from "../../src/processes/tree.js";
 
 const OUTCOME = "More parents of kindergarteners find and use the app";
 const NEED = "Parents can't find a homework app their child will use";
@@ -191,6 +192,14 @@ describe("new evidence forces reconsideration", () => {
     expect(node(TEST).evidenceVersion ?? 0).toBe(0);
     v.setEvidence(BELIEF, "stated", "a parent said so directly");
     expect(node(TEST).evidenceVersion).toBe(1);
+  });
+
+  test("evidence attached to a test counts as mapped, so it does not also wait as unmapped", () => {
+    const id = "INBOX:2026-12-28-second-school.md";
+    writeEvidence(dir, { id, source: "inbox", title: "second school", timestamp: "2026-12-28T00:00:00Z", body: "two parents ignore the newsletter" }, "founder");
+    expect(computeNextWork(v, dir, 1).unmappedEvidence.map((e) => e.id)).toContain(id);
+    v.addEvidence(BELIEF, id, "cuts against the first round");
+    expect(computeNextWork(v, dir, 1).unmappedEvidence.map((e) => e.id)).not.toContain(id);
   });
 
   test("evidence goes only on the nodes a verdict rests on", () => {
