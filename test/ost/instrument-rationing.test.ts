@@ -114,7 +114,7 @@ function unInstrumentedTest(title: string): void {
 function humanRecordsResult(test: string, on: string): void {
   recordResult(dir, {
     test,
-    verdict: "supported",
+    verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
     note: "ran it with 20 players; 7 opened the changelog twice",
     by: "Tanner",
     uncovered: "nothing about players who never log in",

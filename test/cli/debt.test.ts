@@ -65,7 +65,7 @@ describe("ost-agent debt", () => {
     // writing something no caller can write (B1, B10).
     recordResult(dir, {
       test: "Cold offer",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "6 booked",
       by: "Tanner",
       uncovered: "says nothing about whether any of them sent an artefact",
@@ -98,7 +98,7 @@ describe("ost-agent debt", () => {
     vault.linkNodes("Untested idea", "Unasked");
     recordResult(dir, {
       test: "Unasked",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "went well",
       by: "Tanner",
       uncovered: "only covers desktop",
@@ -129,7 +129,7 @@ describe("ost-agent gate", () => {
     vault.linkNodes("Untested idea", "Asm");
     recordResult(dir, {
       test: "Asm",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "ran it",
       by: "Tanner",
       uncovered: "only the desktop funnel",
@@ -195,7 +195,7 @@ describe("ost-agent debt — thresholds that were never fixed", () => {
     vault.linkNodes("Untested idea", "Unfixed but run");
     recordResult(dir, {
       test: "Unfixed but run",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "went well",
       by: "Tanner",
       uncovered: "only covers desktop",

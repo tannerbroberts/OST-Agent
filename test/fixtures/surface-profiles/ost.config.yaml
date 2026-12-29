@@ -22,10 +22,12 @@ surfaces:
       - mcp__ost-agent__ost_read_repo
       - mcp__ost-agent__ost_read_tree
       - mcp__ost-agent__ost_read_web
+      - mcp__ost-agent__ost_review_standing
       - mcp__ost-agent__ost_search_web
       - mcp__ost-agent__ost_set_evidence
       - mcp__ost-agent__ost_set_instrument
       - mcp__ost-agent__ost_set_status
+      - mcp__ost-agent__ost_sharpen_test
     denied:
       - Bash
       - BashOutput
@@ -53,10 +55,12 @@ surfaces:
       - mcp__plugin_ost-agent_ost-agent__ost_read_repo
       - mcp__plugin_ost-agent_ost-agent__ost_read_tree
       - mcp__plugin_ost-agent_ost-agent__ost_read_web
+      - mcp__plugin_ost-agent_ost-agent__ost_review_standing
       - mcp__plugin_ost-agent_ost-agent__ost_search_web
       - mcp__plugin_ost-agent_ost-agent__ost_set_evidence
       - mcp__plugin_ost-agent_ost-agent__ost_set_instrument
       - mcp__plugin_ost-agent_ost-agent__ost_set_status
+      - mcp__plugin_ost-agent_ost-agent__ost_sharpen_test
     denied: []
   ci:
     tools:
@@ -74,10 +78,12 @@ surfaces:
       - mcp__ost-agent__ost_read_repo
       - mcp__ost-agent__ost_read_tree
       - mcp__ost-agent__ost_read_web
+      - mcp__ost-agent__ost_review_standing
       - mcp__ost-agent__ost_search_web
       - mcp__ost-agent__ost_set_evidence
       - mcp__ost-agent__ost_set_instrument
       - mcp__ost-agent__ost_set_status
+      - mcp__ost-agent__ost_sharpen_test
     denied:
       - Bash
       - BashOutput

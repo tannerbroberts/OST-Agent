@@ -105,7 +105,7 @@ function seedVault(dir: string): void {
     node("Already answered by a person", "AssumptionTest", {
       lane: "compute-only",
       instrument: "npx vitest run test/replay.test.ts",
-      body: "b\n\n## Results\n- 2026-08-01 **supported** (ran by tanner) — it held\n",
+      body: "b\n\n## Results\n- 2026-08-01 **supported** (ran by tanner) — it held [reading: as recorded] [weighed: the run's notes]\n",
     }),
     node("A lane with no command under it", "AssumptionTest", {
       lane: "compute-only",

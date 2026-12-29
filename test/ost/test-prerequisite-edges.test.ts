@@ -94,7 +94,7 @@ function twoTests(): Vault {
 
 /** What `ost-agent result` writes, standing in for the human's run. */
 function recordResult(v: Vault, test: string): void {
-  v.appendUnderSection(test, "## Results", "- 2026-08-30 **supported** (ran by a person) — it held");
+  v.appendUnderSection(test, "## Results", "- 2026-08-30 **supported** (ran by a person) — it held [reading: as recorded] [weighed: the run's notes]");
 }
 
 describe("1. a test can declare another test as its prerequisite", () => {

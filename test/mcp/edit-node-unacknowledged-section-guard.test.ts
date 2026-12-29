@@ -255,7 +255,7 @@ describe("the section the test node's own fixture used — `## History`, now res
     vault.createNode(node("Measured", "AssumptionTest", "What the run would settle."));
     recordResult(dir, {
       test: "Measured",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "ran it on the pilot cohort",
       by: "Tanner",
       uncovered: "nothing outside the pilot cohort",

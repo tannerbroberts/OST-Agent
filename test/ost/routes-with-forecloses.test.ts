@@ -281,7 +281,7 @@ describe("a branch too thin for three routes refuses instead of padding", () => 
 
   test("a branch with nothing left to measure has no learn-first route", () => {
     const tree = liveBranch().map((n) =>
-      n.layer === "AssumptionTest" ? node({ ...n, body: `${n.body}\n\n## Results\n- 2026-08-21 **supported** (ran by Tanner) — measured` }) : n,
+      n.layer === "AssumptionTest" ? node({ ...n, body: `${n.body}\n\n## Results\n- 2026-08-21 **supported** (ran by Tanner) — measured [reading: as recorded] [weighed: the run's notes]` }) : n,
     );
     const result = routesFor(tree, BRANCH);
     expect(result.kind).toBe("too-thin");

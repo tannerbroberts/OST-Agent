@@ -10,6 +10,7 @@
  * than a Zod-bound one, so the tool schemas do not couple us to a specific Zod
  * major version — or, now that the API-key runner is gone, to any model SDK.
  */
+import { recordStandingReview, type StandingDecision } from "../eval/standing.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -1750,7 +1751,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
       name: "ost_judge_test",
       reversibility: "reversible",
       description:
-        "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on — any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. Read the test's threshold, read the evidence, and say whether the threshold is met: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again — so judge on what is in front of you, and prefer `inconclusive` to a guess.",
+        "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on — any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. The test must already have a fixed bar (its threshold); if it has none, give it one first with `ost_sharpen_test`. Read the bar, read the evidence, state the READING — what the evidence measures, in the bar's own terms ('7 of 10') — and say whether it meets the bar: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Where the reading and the bar are both plain quantities the comparison is checked by arithmetic, and a verdict that disagrees with it is refused. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again — so judge on what is in front of you, and prefer `inconclusive` to a guess.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -1761,6 +1762,10 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
             type: "string",
             description: "Why, in a few sentences: what the threshold asks, what the evidence shows, and how one meets or misses the other.",
           },
+          reading: {
+            type: "string",
+            description: "What the evidence measures, in the bar's terms — e.g. '7 of 10', '19', '12%'.",
+          },
           weighed: {
             type: "array",
             items: { type: "string" },
@@ -1768,20 +1773,104 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
           },
           uncovered: { type: "string", description: "What this evidence does NOT settle — the part of the threshold left open." },
         },
-        required: ["test", "verdict", "reasoning", "weighed", "uncovered"],
+        required: ["test", "verdict", "reasoning", "reading", "weighed", "uncovered"],
       },
-      run: async (input: { test: string; verdict: Verdict; reasoning: string; weighed: string[]; uncovered: string }) => {
+      run: async (input: {
+        test: string;
+        verdict: Verdict;
+        reasoning: string;
+        reading: string;
+        weighed: string[];
+        uncovered: string;
+      }) => {
         // Attribution comes from the surface, never from the model: the one thing a
         // reader must be able to trust about a judgement is that it is the agent's.
         const line = recordJudgement(dir, {
           test: input.test,
           verdict: input.verdict,
           reasoning: input.reasoning,
+          reading: input.reading,
           weighed: input.weighed,
           uncovered: input.uncovered,
           by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`,
         });
         return `judged "${input.test}": ${line}\nA person's result on this test, if one is recorded, outranks this judgement.`;
+      },
+    }),
+
+    tool({
+      name: "ost_sharpen_test",
+      reversibility: "reversible",
+      description:
+        "Turn a loose learning into a testable claim: give an AssumptionTest an explicit CLAIM, the way it is MEASURED, and a fixed BAR it passes or fails against — 'at least 6 of 10 parents name the teacher', '>= 20 clicks in a week', 'fewer than 3 support tickets'. A test needs a bar before anyone, you or a person, can give it a verdict that counts. Use it on a test whose threshold is prose or missing, and whenever evidence shows the old claim was too vague to be wrong. The bar must be one line with a comparator next to its number. If verdicts were already given against an earlier bar, they are REOPENED and must be reconsidered against the new one — moving the criteria never keeps an old answer — and the move is written into the test's History with your reason, for anyone to judge.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          test: { type: "string", description: "Title of the AssumptionTest to sharpen." },
+          claim: { type: "string", description: "The claim, stated so it could turn out false — one sentence." },
+          measure: { type: "string", description: "How it is measured: who or what is counted, where, over what period." },
+          threshold: { type: "string", description: "The bar, one line, a comparator next to its number: 'at least 6 of 10'." },
+          why: { type: "string", description: "Why the test needed sharpening — what was loose about it." },
+        },
+        required: ["test", "claim", "measure", "threshold", "why"],
+      },
+      run: async (input: { test: string; claim: string; measure: string; threshold: string; why: string }) => {
+        const reading = parseThresholdField(input.threshold);
+        if (!reading.bound) {
+          throw new Error(`"${input.threshold}" is not a bar: ${reading.reason}.`);
+        }
+        const { line, reopened } = ctx.vault.sharpenTest(input.test, {
+          claim: input.claim,
+          measure: input.measure,
+          threshold: input.threshold.trim(),
+          why: input.why,
+        });
+        const tail = reopened
+          ? "Verdicts given against the earlier bar were reopened: judge the evidence again against this one."
+          : "No verdict had been given yet.";
+        return `sharpened "${input.test}": ${line}\n${tail}`;
+      },
+    }),
+
+    tool({
+      name: "ost_review_standing",
+      reversibility: "reversible",
+      description:
+        "Review whether an Opportunity, Solution or Assumption still deserves its place, once refuted or inconclusive results have piled up beneath it. `ost_next_work` lists such nodes in `standingToReconsider` (two or more contrary results anywhere beneath, more than the last review saw), and a Solution listed there does not clear its build gate. Read every contrary result beneath the node and what it rests on, then decide: `keep` (the contrary results do not touch what the node claims — say why), `revise` (the node is right in part; after recording this, change it with `ost_edit_node` or split it), or `drop` (the evidence has turned against it; the node is deferred, which takes its branch out of the counts above it). Name EVERY contrary result beneath the node in `weighed` — the review is refused if one is missing, because a review closes only what it weighed. The review records how many contrary results it saw, so the next one beneath reopens the question. Small results adding up is exactly how a large initiative should be reconsidered: do not wave them off one at a time.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          node: { type: "string", description: "Title of the Opportunity, Solution or Assumption under review." },
+          decision: { type: "string", enum: ["keep", "revise", "drop"], description: "keep, revise, or drop." },
+          reasoning: {
+            type: "string",
+            description: "Why, in a few sentences: what the node claims, what the contrary results show together, and why that leads to this decision.",
+          },
+          weighed: {
+            type: "array",
+            items: { type: "string" },
+            description: "Every contrary result beneath the node, by test title, plus any other evidence you weighed.",
+          },
+        },
+        required: ["node", "decision", "reasoning", "weighed"],
+      },
+      run: async (input: { node: string; decision: StandingDecision; reasoning: string; weighed: string[] }) => {
+        const { line, contrary } = recordStandingReview(ctx.vault, {
+          node: input.node,
+          decision: input.decision,
+          reasoning: input.reasoning,
+          weighed: input.weighed,
+          by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`,
+        }, ctx.vault.readTree());
+        const tail =
+          input.decision === "drop"
+            ? "The node is deferred: its branch no longer counts toward the nodes above it."
+            : input.decision === "revise"
+              ? "Now change the node so it says what the evidence supports."
+              : `It reopens when a contrary result beyond these ${contrary.length} lands beneath it.`;
+        return `reviewed the standing of "${input.node}": ${line}\n${tail}`;
       },
     }),
 

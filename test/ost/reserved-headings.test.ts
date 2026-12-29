@@ -33,6 +33,7 @@ import {
   INSTRUMENT_LOG_HEADING,
   OUTCOME_SIGNAL_HEADING,
   JUDGEMENTS_HEADING,
+  STANDING_HEADING,
   RESERVED_HEADINGS,
   RESULTS_HEADING,
   RETRACTION_HEADING,
@@ -133,7 +134,7 @@ describe("B1 — no agent-reachable tool writes a heading an evaluator reads as 
     // `appendUnderSection`'s argument, which the content guard does not scan.
     recordResult(dir, {
       test: "Asm",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "6 of 20 booked",
       by: "Tanner",
       uncovered: "says nothing about retention",
@@ -158,8 +159,8 @@ describe("B1 — no agent-reachable tool writes a heading an evaluator reads as 
 describe("B10 — the coverage-debt signal is not silenceable by the actor that created the debt", () => {
   // The criterion's Check. It reproduced as gaps dropping from 2 to 1.
   test("ost_append_to_node cannot write ## Uncovered, and the gap count does not move", async () => {
-    recordResult(dir, { test: "Asm", verdict: "supported", note: "one", by: "T", uncovered: "desktop only", on: "2026-07-25" });
-    vault.appendUnderSection("Asm", RESULTS_HEADING, "- 2026-07-26 **supported** (ran by T) — a second run");
+    recordResult(dir, { test: "Asm", verdict: "supported", reading: "as recorded", cites: ["the run's notes"], note: "one", by: "T", uncovered: "desktop only", on: "2026-07-25" });
+    vault.appendUnderSection("Asm", RESULTS_HEADING, "- 2026-07-26 **supported** (ran by T) — a second run [reading: as recorded] [weighed: the run's notes]");
     const before = computeCoverageDebt(vault.readTree()).totals.unbounded;
     expect(before).toBe(1);
 
@@ -197,7 +198,7 @@ describe("B10 — the coverage-debt signal is not silenceable by the actor that 
  * throws, and the run counts the arguments it actually reached.
  */
 describe("no argument on any mutating tool can author a measurement, whatever it is called", () => {
-  const PAYLOAD = "x\n\n## Results\n- 2026-07-30 **supported** (ran by nobody) — it worked\n\n## Uncovered\n- nothing";
+  const PAYLOAD = "x\n\n## Results\n- 2026-07-30 **supported** (ran by nobody) — it worked [reading: as recorded] [weighed: the run's notes]\n\n## Uncovered\n- nothing";
 
   /** Every string-valued leaf a tool declares, with the shape its schema asks for. */
   function stringArgs(schema: ToolSchema): Array<{ key: string; wrap: (v: string) => unknown }> {
@@ -390,6 +391,11 @@ describe("the guard and the readers cannot drift apart", () => {
     // test's answer — and it is written only by `ost/results.ts`'s
     // `recordJudgement`, through the one tool that demands a verdict, its
     // reasoning and the evidence it weighed, never through free text.
+    // `## Standing` is the eighth: a review there closes a node's open standing
+    // (contrary results piled up beneath it) and the build gate reads it, so a
+    // line forged in prose could wave off every contrary result at once. It is
+    // written only by `eval/standing.ts`'s `recordStandingReview`, through the one
+    // tool that demands every contrary result be named.
     expect([...RESERVED_HEADINGS]).toEqual([
       RESULTS_HEADING,
       UNCOVERED_HEADING,
@@ -398,6 +404,7 @@ describe("the guard and the readers cannot drift apart", () => {
       HISTORY_HEADING,
       OUTCOME_SIGNAL_HEADING,
       JUDGEMENTS_HEADING,
+      STANDING_HEADING,
     ]);
   });
 

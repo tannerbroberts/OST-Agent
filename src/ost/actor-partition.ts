@@ -152,6 +152,8 @@ export const PARTITIONED_LISTS: readonly string[] = Object.freeze([
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
   "verdictsToReconsider",
+  "verdictsToGround",
+  "standingToReconsider",
   "solutionsAwaitingObservation",
   "assumptionWork",
   "outstandingAsks",
@@ -189,6 +191,8 @@ export const DONE_BLOCKING_LISTS: readonly string[] = Object.freeze([
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
   "verdictsToReconsider",
+  "verdictsToGround",
+  "standingToReconsider",
   "hygieneIssues",
 ]);
 
@@ -306,6 +310,26 @@ export function partitionSweepByActor(work: NextWork, tree: readonly OstNode[]):
       "unattended",
       "ost_judge_test",
       "new evidence reopened its verdicts, and judging again against everything it now rests on is the pass's own work.",
+    );
+  }
+
+  for (const title of work.verdictsToGround) {
+    push(
+      "verdictsToGround",
+      title,
+      "unattended",
+      "ost_judge_test",
+      "its answer shows no basis; fixing a bar (ost_sharpen_test) and stating the reading against it from the evidence is the pass's own work.",
+    );
+  }
+
+  for (const title of work.standingToReconsider) {
+    push(
+      "standingToReconsider",
+      title,
+      "unattended",
+      "ost_review_standing",
+      "contrary results piled up beneath it; weighing them and deciding to keep, revise or drop it is reasoning the pass holds the tool for.",
     );
   }
 

@@ -106,7 +106,7 @@ describe("assumptionWork never blocks done", () => {
     const v = withOneTest("humans-required");
     // A `## Results` section is what `hasRecordedResult` reads; write it directly,
     // standing in for the CLI's `ost-agent result`.
-    v.appendUnderSection("Checklist audit", "## Results", "- 2026-07-30 **supported** (ran by Tanner) — confirmed");
+    v.appendUnderSection("Checklist audit", "## Results", "- 2026-07-30 **supported** (ran by Tanner) — confirmed [reading: as recorded] [weighed: the run's notes]");
     const work = computeNextWork(v, dir, 3);
     const aw = work.assumptionWork;
     expect(aw.runnable.length + aw.awaitingOneCommand.length + aw.blockedOnPermission.length + aw.needsHumans.length).toBe(0);

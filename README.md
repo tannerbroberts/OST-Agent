@@ -139,11 +139,14 @@ That is a liability argument, and liability only stays where you put it if the a
 not depend on the agent behaving well; it depends on the agent not holding any dangerous
 capability in the first place.
 
-- **A closed allowlist, not a blocklist.** A connected session gets exactly 25 registered
+- **A closed allowlist, not a blocklist.** A connected session gets exactly 27 registered
   MCP tools (pinned by test): the tree writers (`create node`, `append`, `link`,
   `set status`, `set evidence`, `set instrument`, `annotate`, `flag humans required`),
-  the evidence-agnostic pair (`judge test` — the agent's labelled verdict — and
-  `add evidence`, which reopens the verdicts it bears on),
+  the evidence-agnostic three (`sharpen test` — a claim, its measure and a bar,
+  fixed before any verdict — `judge test`, the agent's labelled verdict stating
+  its reading against that bar, and `add evidence`, which reopens the verdicts it
+  bears on), `review standing` (keep, revise or drop a node once refuted or
+  inconclusive results pile up beneath it, weighing every one),
   three that walked back strict append-only under bounded conditions (`edit`, `detach`,
   `merge` — an edit takes prose and can neither author nor remove a reserved heading), the
   read-only reporters (`read tree`, `next work`, `check`, `debt`, `status`, `gate`), the

@@ -978,12 +978,26 @@ program
     "-u, --uncovered <text>",
     "what this run does NOT cover — the part of the threshold it left untested",
   )
+  .requiredOption(
+    "-r, --reading <text>",
+    "what was measured, in the bar's terms (\"7 of 10\") — with the cited evidence, what makes the result checkable",
+  )
+  .requiredOption("-c, --cites <evidence>", "where the reading came from — notes, an export, an inbox id; several separated by ';'")
   .option("-e, --evidence <rung>", `raise the test's rung to what the run produced (${BELIEVABILITY_LADDER.map((r) => r.id).join(", ")})`)
   .option("--vault <dir>", VAULT_OPTION_HELP)
   .action(
     (
       test: string,
-      opts: { verdict: string; note: string; by: string; uncovered: string; evidence?: string; vault: string },
+      opts: {
+        verdict: string;
+        note: string;
+        by: string;
+        uncovered: string;
+        reading: string;
+        cites: string;
+        evidence?: string;
+        vault: string;
+      },
     ) => {
       const line = recordResult(opts.vault, {
         test,
@@ -991,6 +1005,8 @@ program
         note: opts.note,
         by: opts.by,
         uncovered: opts.uncovered,
+        reading: opts.reading,
+        cites: opts.cites.split(";").map((c) => c.trim()).filter(Boolean),
         evidence: opts.evidence as RungId | undefined,
       });
       console.log(`recorded on "${test}": ${line}`);

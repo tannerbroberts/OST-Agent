@@ -70,7 +70,7 @@ function testNode(title: string, precommitment: string | null, results?: string)
     "**The assumption under test.** Something a run could contradict.",
     "",
     ...(precommitment === null ? [] : [`**Pre-committed threshold:** ${precommitment}`, ""]),
-    ...(results ? ["## Results", "", `- 2026-08-30 **supported** (ran by a person) — ${results}`, ""] : []),
+    ...(results ? ["## Results", "", `- 2026-08-30 **supported** (ran by a person) — ${results} [reading: as recorded] [weighed: the run's notes]`, ""] : []),
   ].join("\n");
   return { title, layer: "AssumptionTest", body } as OstNode;
 }
@@ -246,7 +246,7 @@ describe("the census counts; it does not adopt", () => {
 
       const line = recordResult(dir, {
         test: "pick a bar later",
-        verdict: "supported",
+        verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
         note: "ran it; it looked fine",
         by: "a person",
         uncovered: "everything the unfixed bar would have decided",

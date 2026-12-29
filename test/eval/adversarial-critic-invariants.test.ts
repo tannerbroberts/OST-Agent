@@ -56,7 +56,7 @@ function cleanTree(): OstNode[] {
     node("Asm", "AssumptionTest", [], {
       status: "unvalidated",
       threshold: "at least 4 of 10 rated worth acting on",
-      body: "plan\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — 6 of 10",
+      body: "plan\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — 6 of 10 [reading: as recorded] [weighed: the run's notes]",
     }),
   ];
 }
@@ -89,7 +89,7 @@ describe("invariant: every objection names the evidence that would settle it", (
       // borrowed-voice: an outside party's rung, no party named.
       node("Stated claim", "Opportunity", [], { evidence: "stated", source: "agent:P3_ideate" }),
       // graded-after-the-fact: a result with no bar fixed before it.
-      node("Unbarred test", "AssumptionTest", [], { body: "plan\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — it went fine" }),
+      node("Unbarred test", "AssumptionTest", [], { body: "plan\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — it went fine [reading: as recorded] [weighed: the run's notes]" }),
     ];
     const report = criticPass(planted);
 
@@ -120,7 +120,7 @@ describe("invariant: every objection names the evidence that would settle it", (
     const planted = [
       ...cleanTree(),
       node("Earned opp", "Opportunity", ["Ran test"], { status: "validated" }),
-      node("Ran test", "AssumptionTest", [], { threshold: "at least 1", body: "p\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — it held" }),
+      node("Ran test", "AssumptionTest", [], { threshold: "at least 1", body: "p\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — it held [reading: as recorded] [weighed: the run's notes]" }),
     ];
     expect(criticPass(planted).objections.filter((o) => o.node === "Earned opp")).toEqual([]);
   });

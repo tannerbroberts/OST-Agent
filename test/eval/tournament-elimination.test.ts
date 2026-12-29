@@ -58,7 +58,7 @@ describe("runTournament", () => {
 
   test("a supported result does not eliminate — only a refutation is grounds for removal", () => {
     const asm = node("Asm", "AssumptionTest", [], {
-      body: "the plan\n\n## Results\n- 2026-08-10 **supported** (ran by Tanner) — held up under load",
+      body: "the plan\n\n## Results\n- 2026-08-10 **supported** (ran by Tanner) — held up under load [reading: as recorded] [weighed: the run's notes]",
     });
     const { tree, candidates } = bracket([node("A", "Solution", ["Asm"])], [asm]);
     const report = runTournament(candidates, tree);
@@ -68,7 +68,7 @@ describe("runTournament", () => {
   });
 
   test("a refuted result eliminates the candidate and cites the verbatim result line", () => {
-    const resultLine = "2026-08-10 **refuted** (ran by Tanner) — 46 replays cost more turns than the baseline";
+    const resultLine = "2026-08-10 **refuted** (ran by Tanner) — 46 replays cost more turns than the baseline [reading: as recorded] [weighed: the run's notes]";
     const asm = node("Asm", "AssumptionTest", [], { body: `the plan\n\n## Results\n- ${resultLine}` });
     const { tree, candidates } = bracket([node("A", "Solution", ["Asm"])], [asm]);
     const report = runTournament(candidates, tree);
@@ -83,10 +83,10 @@ describe("runTournament", () => {
 
   test("every elimination in the report cites a specific evidence id or recorded result — never a bare preference", () => {
     const asmA = node("AsmA", "AssumptionTest", [], {
-      body: "## Results\n- 2026-08-01 **refuted** (ran by Tanner) — operator re-added it within a day",
+      body: "## Results\n- 2026-08-01 **refuted** (ran by Tanner) — operator re-added it within a day [reading: as recorded] [weighed: the run's notes]",
     });
     const asmB = node("AsmB", "AssumptionTest", [], {
-      body: "## Results\n- 2026-08-02 **refuted** (ran by Tanner) — three of three appealed",
+      body: "## Results\n- 2026-08-02 **refuted** (ran by Tanner) — three of three appealed [reading: as recorded] [weighed: the run's notes]",
     });
     const { tree, candidates } = bracket(
       [node("A", "Solution", ["AsmA"]), node("B", "Solution", ["AsmB"]), node("C", "Solution", [])],
@@ -105,10 +105,10 @@ describe("runTournament", () => {
 
   test("no round ever crowns anything — the consideration set only shrinks, round by round", () => {
     const asmA = node("AsmA", "AssumptionTest", [], {
-      body: "## Results\n- 2026-08-01 **refuted** (ran by Tanner) — operator re-added it within a day",
+      body: "## Results\n- 2026-08-01 **refuted** (ran by Tanner) — operator re-added it within a day [reading: as recorded] [weighed: the run's notes]",
     });
     const asmB = node("AsmB", "AssumptionTest", [], {
-      body: "## Results\n- 2026-08-02 **refuted** (ran by Tanner) — three of three appealed",
+      body: "## Results\n- 2026-08-02 **refuted** (ran by Tanner) — three of three appealed [reading: as recorded] [weighed: the run's notes]",
     });
     const { tree, candidates } = bracket(
       [node("A", "Solution", ["AsmA"]), node("B", "Solution", ["AsmB"]), node("C", "Solution", [])],
@@ -141,7 +141,7 @@ describe("runTournament", () => {
 
   test("a re-run over an unchanged tree is deterministic — same rounds, same eliminations, same order", () => {
     const asm = node("Asm", "AssumptionTest", [], {
-      body: "## Results\n- 2026-08-10 **refuted** (ran by Tanner) — did not hold up",
+      body: "## Results\n- 2026-08-10 **refuted** (ran by Tanner) — did not hold up [reading: as recorded] [weighed: the run's notes]",
     });
     const { tree, candidates } = bracket([node("A", "Solution", ["Asm"]), node("B", "Solution", [])], [asm]);
 
@@ -157,7 +157,7 @@ describe("renderTournament", () => {
   });
 
   test("prints every elimination and the surviving set", () => {
-    const resultLine = "2026-08-10 **refuted** (ran by Tanner) — did not hold up";
+    const resultLine = "2026-08-10 **refuted** (ran by Tanner) — did not hold up [reading: as recorded] [weighed: the run's notes]";
     const asm = node("Asm", "AssumptionTest", [], { body: `## Results\n- ${resultLine}` });
     const { tree, candidates } = bracket([node("A", "Solution", ["Asm"]), node("B", "Solution", [])], [asm]);
 

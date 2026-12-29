@@ -43,12 +43,12 @@ describe("rung-unearned", () => {
   });
 
   test("a result on the node itself backs money", () => {
-    const tree = treeWith({ evidence: "money", body: "## Results\n- 2026-08-01 **supported** (ran by Tanner) — 41 of 120 trial teams paid on day one." });
+    const tree = treeWith({ evidence: "money", body: "## Results\n- 2026-08-01 **supported** (ran by Tanner) — 41 of 120 trial teams paid on day one. [reading: as recorded] [weighed: the run's notes]" });
     expect(unearnedRungs(tree)).toEqual([]);
   });
 
   test("a result on a test beneath it backs money — the relation gateSolution already uses", () => {
-    const asm = node("Asm", "AssumptionTest", [], { evidence: "observed", body: "## Results\n- 2026-08-01 **supported** (ran by Tanner) — seven of ten converted" });
+    const asm = node("Asm", "AssumptionTest", [], { evidence: "observed", body: "## Results\n- 2026-08-01 **supported** (ran by Tanner) — seven of ten converted [reading: as recorded] [weighed: the run's notes]" });
     expect(unearnedRungs(treeWith({ evidence: "money" }, [asm]))).toEqual([]);
   });
 
@@ -58,7 +58,7 @@ describe("rung-unearned", () => {
       node(OUT, "Outcome", ["Opp"], { evidence: "assertion" }),
       node("Opp", "Opportunity", ["Sol"], { evidence: "money" }),
       node("Sol", "Solution", ["Asm"], { evidence: "assertion" }),
-      node("Asm", "AssumptionTest", [], { evidence: "assertion", body: "## Results\n- 2026-08-01 **supported** (ran by Tanner) — it worked" }),
+      node("Asm", "AssumptionTest", [], { evidence: "assertion", body: "## Results\n- 2026-08-01 **supported** (ran by Tanner) — it worked [reading: as recorded] [weighed: the run's notes]" }),
     ];
     expect(unearnedRungs(tree).map((u) => u.node)).toEqual(["Opp"]);
   });

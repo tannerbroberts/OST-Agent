@@ -238,7 +238,7 @@ describe("the declared target is the one that actually changes", () => {
       moved("result", () =>
         recordResult(dir, {
           test: "Asm",
-          verdict: "supported",
+          verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
           note: "ran it",
           by: "Tanner",
           uncovered: "nothing about repeat runs",
@@ -467,7 +467,7 @@ describe("registering interest, rather than deciding when to look", () => {
         if (Date.now() >= nextWriteAt) {
           recordResult(dir, {
             test: "Asm",
-            verdict: "supported",
+            verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
             note: `ran it (${++writes})`,
             by: "Tanner",
             uncovered: "nothing about repeat runs",

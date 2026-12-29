@@ -316,7 +316,16 @@ function makeVault(): { dir: string; vault: Vault } {
   vault.linkNodes(OPPORTUNITY, SOLUTION);
   put(vault, BELIEF, "Assumption");
   vault.linkNodes(SOLUTION, BELIEF);
-  put(vault, TEST, "AssumptionTest");
+  // With a bar, so the one tool that will not judge an unbarred test still lands.
+  vault.createNode({
+    title: TEST,
+    layer: "AssumptionTest",
+    tags: [],
+    links: [],
+    evidence: "assertion",
+    threshold: "at least 1 of 2",
+    body: `prose for ${TEST}`,
+  } as OstNode);
   vault.linkNodes(BELIEF, TEST);
   // Unattached on purpose, and the only node in this fixture that is. R6's guard
   // refuses a wrong-layer edge and an already-run test adopted by a new Solution,
@@ -457,7 +466,7 @@ const AIM: Record<string, (n: number) => Record<string, unknown>> = {
     title: TEST,
     prose: "A driven rewrite.",
     why: "driven probe",
-    dropping: ["## Notes", "## Issues", "## Evidence"],
+    dropping: ["## Notes", "## Issues", "## Evidence", "## Criteria"],
   }),
   ost_merge_nodes: () => ({ from: SECOND_OPPORTUNITY, into: OPPORTUNITY, contribution: "One framing.", why: "driven probe" }),
   ost_flag_humans_required: () => ({ test: TEST, why: 'a person has to read it: "interview"' }),
@@ -465,10 +474,19 @@ const AIM: Record<string, (n: number) => Record<string, unknown>> = {
     test: TEST,
     verdict: "inconclusive",
     reasoning: "driven probe",
+    reading: "1 of 2",
     weighed: ["INBOX:probe.md"],
     uncovered: "everything",
   }),
   ost_add_evidence: () => ({ title: TEST, evidence: "INBOX:probe.md", why: "driven probe" }),
+  ost_sharpen_test: () => ({
+    test: TEST,
+    claim: "the deltas are countable",
+    measure: "two builds",
+    threshold: "at least 1 of 2",
+    why: "driven probe",
+  }),
+  ost_review_standing: () => ({ node: BELIEF, decision: "keep", reasoning: "driven probe", weighed: [TEST, "INBOX:probe.md"] }),
   ost_rank_source: () => ({ kind: "web", id: "example.com", direction: "contradicted", reason: "a strike needs no citation" }),
   ost_search_web: () => ({ query: "prior art" }),
   ost_read_web: () => ({ url: "https://example.com/notes" }),
@@ -586,9 +604,11 @@ describe("(b) no tool the server exposes reaches gitPush", () => {
       "ost_link_nodes",
       "ost_merge_nodes",
       "ost_rank_source",
+      "ost_review_standing",
       "ost_set_evidence",
       "ost_set_instrument",
       "ost_set_status",
+      "ost_sharpen_test",
     ]);
     expect(vi.mocked(gitPush), "a tool the MCP server exposes reached gitPush").not.toHaveBeenCalled();
   });

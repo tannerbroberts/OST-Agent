@@ -17,6 +17,8 @@ import path from "node:path";
 import { Vault } from "./vault.js";
 import { JUDGEMENTS_HEADING, RESULTS_HEADING, RETRACTION_HEADING, UNCOVERED_HEADING, VERDICTS, type Verdict } from "./headings.js";
 import { formatVerdictLine } from "./verdicts.js";
+import { compareReading } from "./criteria.js";
+import { barOf } from "../eval/evidence-debt.js";
 import { isRetractedNode, retractionReason } from "./census.js";
 import { isRung, type RungId } from "../knowledge/believability.js";
 
@@ -40,6 +42,14 @@ export interface ResultFiling {
    * whole question, and the gap only ever surfaces if somebody happens to notice.
    */
   uncovered: string;
+  /**
+   * What was measured — "7 of 10", "19", "12%". With the bar the test fixed and
+   * the evidence cited, this is what makes a result checkable rather than an
+   * opinion. A result without it is recorded but does not open the gate.
+   */
+  reading?: string;
+  /** Where the reading came from: the notes, the export, the dashboard. At least one, for the same reason. */
+  cites?: readonly string[];
   /** Optionally raise the test's rung to what the run actually produced. */
   evidence?: RungId;
   /** ISO date; defaults to today. */
@@ -82,13 +92,20 @@ export function recordResult(vaultDir: string, filing: ResultFiling): string {
     if (!isRung(filing.evidence)) throw new Error(`"${filing.evidence}" is not on the believability ladder`);
     vault.setEvidence(filing.test, filing.evidence, `result recorded by ${by}`);
   }
-  const version = vault.read(filing.test).evidenceVersion ?? 0;
+  const current = vault.read(filing.test);
+  const version = current.evidenceVersion ?? 0;
+  const bar = barOf(current);
+  const reading = (filing.reading ?? "").trim();
+  const cites = (filing.cites ?? []).map((c) => c.trim().replace(/[;\[\]]/g, ",")).filter(Boolean);
   const line = `- ${formatVerdictLine({
     source: "person",
     on,
     verdict: filing.verdict,
     by,
     note,
+    ...(reading ? { reading } : {}),
+    ...(reading && bar ? { bar } : {}),
+    weighed: cites,
     ...(version > 0 ? { evidenceVersion: version } : {}),
   })}`;
   // grows the file under a single Results section, so earlier runs survive verbatim.
@@ -114,6 +131,8 @@ export interface JudgementFiling {
   reasoning: string;
   /** What it weighed: evidence ids, node titles, or named sources. At least one. */
   weighed: readonly string[];
+  /** What the evidence measures, in the bar's terms — "7 of 10". Required. */
+  reading: string;
   /** What the evidence does NOT settle — the part of the threshold left open. */
   uncovered: string;
   /** Who judged: always `agent` or `agent:<surface>`, stamped by the surface. */
@@ -163,6 +182,36 @@ export function recordJudgement(vaultDir: string, filing: JudgementFiling): stri
   if (node.layer !== "AssumptionTest") {
     throw new Error(`"${filing.test}" is a ${node.layer} — a verdict answers an AssumptionTest`);
   }
+  // Criteria first. A verdict with no bar to pass or fail against is an opinion
+  // whoever gives it, so the agent is refused one until the test has a bar —
+  // which `ost_sharpen_test` gives it, in the open, before the judging.
+  const bar = barOf(node);
+  if (!bar) {
+    throw new Error(
+      `refusing to judge "${filing.test}": it has no fixed bar to pass or fail against. Give it one first with ` +
+        "`ost_sharpen_test` — the claim, how it is measured, and the bar — then judge the evidence against it.",
+    );
+  }
+  const reading = (filing.reading ?? "").trim();
+  if (!reading) {
+    throw new Error(
+      `a judgement needs its reading — what the evidence measures, in the bar's terms (the bar is "${bar}"). ` +
+        "A verdict without one cannot be checked against the bar.",
+    );
+  }
+  // Where the reading and the bar are both plain quantities the comparison is
+  // arithmetic, and a verdict that disagrees with it is refused rather than
+  // recorded: that is a mistake, not a judgement.
+  const cmp = compareReading(bar, reading);
+  if (
+    (cmp === "meets" && filing.verdict === "refuted") ||
+    (cmp === "misses" && filing.verdict === "supported")
+  ) {
+    throw new Error(
+      `refusing to record "${filing.verdict}": the reading "${reading}" ${cmp === "meets" ? "meets" : "misses"} the bar "${bar}". ` +
+        "If the evidence leaves the question open for another reason, say inconclusive and why.",
+    );
+  }
   const on = filing.on ?? new Date().toISOString().slice(0, 10);
   const version = node.evidenceVersion ?? 0;
   const line = `- ${formatVerdictLine({
@@ -171,6 +220,8 @@ export function recordJudgement(vaultDir: string, filing: JudgementFiling): stri
     verdict: filing.verdict,
     by,
     note: reasoning,
+    reading,
+    bar,
     weighed,
     ...(version > 0 ? { evidenceVersion: version } : {}),
   })}`;

@@ -154,7 +154,7 @@ async function humanRecordsResult(testTitle: string, parent: string): Promise<vo
     // rather than a command — the only two shapes an AssumptionTest may now take.
     humansRequired: "a person runs it for a week and reports what happened",
   });
-  vault.appendUnderSection(testTitle, RESULTS_HEADING, `- 2026-01-01 **supported** (ran by Tanner) — it replicated`);
+  vault.appendUnderSection(testTitle, RESULTS_HEADING, `- 2026-01-01 **supported** (ran by Tanner) — it replicated [reading: as recorded] [weighed: the run's notes]`);
 }
 
 test("a dropped note is ranked by the channel it arrived on, all the way to the write boundary", async () => {

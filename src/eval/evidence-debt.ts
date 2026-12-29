@@ -12,8 +12,11 @@
  * was the one that got run.
  */
 import type { OstNode } from "../ost/node.js";
+import { openStandings } from "./standing.js";
 import { titlesMatch } from "../ost/sanitize.js";
-import { currentVerdict, promotionRecorded, staleVerdicts } from "../ost/verdicts.js";
+import { isCurrent, promotionRecorded, readVerdicts, type VerdictEntry } from "../ost/verdicts.js";
+import { compareReading } from "../ost/criteria.js";
+import { askedOf, thresholdKindOf } from "./coverage.js";
 import { byTitle, testsUnderSolution } from "../processes/tree.js";
 
 export type DebtState = "untested" | "proposed" | "tested";
@@ -37,47 +40,144 @@ export interface EvidenceDebt {
 }
 
 /**
- * A test counts as run when a PERSON answered it: a current, well-formed verdict
- * under `## Results` (written by `ost-agent result`), or a promotion to
- * `validated` that `ost-agent promote` recorded in `## History`.
- *
- * Three things that used to count no longer do, each because something that is
- * not a person's verdict could produce it:
- *
- * - **a `## Results` heading with anything under it.** A cold agent with no plugin
- *   wrote "Verdict: threshold met" by hand and the gate cleared. Only a line in
- *   the verdict shape counts now ({@link ../ost/verdicts.ts}); others are
- *   reported as malformed.
- * - **`status: validated` with no promotion on the record** — a hand edit.
- * - **a verdict new evidence has overtaken.** It stays on the record and stops
- *   counting until it is reconsidered (`staleVerdicts`).
- *
- * The agent's own judgements are NOT results: see {@link hasVerdict}. This
- * predicate is what the build gate reads, and a person's verdict is still what
- * opens it unless the operator says otherwise ({@link gateSolution}).
+ * The test's bar, if it has fixed one: the pre-committed threshold, read the way
+ * `ost-agent debt` reads it, and only when it is actually a bar.
  */
-export function hasRecordedResult(test: OstNode): boolean {
-  if (test.status === "validated" && promotionRecorded(test)) return true;
-  return currentVerdict(test)?.source === "person";
+export function barOf(test: OstNode): string | null {
+  return thresholdKindOf(test) === "bound" ? askedOf(test) : null;
 }
 
 /**
- * Does this test have an answer at all — a person's, or the agent's reasoned
- * judgement? This is what coverage and "tested" counts read: evidence-agnostic,
- * and honest about who answered.
+ * How much a verdict shows of its own basis — the difference between a finding
+ * and an opinion.
+ *
+ * - `checked`: it states a reading and the evidence, against the bar the test had
+ *   fixed, and the reading meets or misses that bar by arithmetic, in agreement
+ *   with the verdict ({@link ../ost/criteria.ts}).
+ * - `reasoned`: it states a reading and the evidence against the fixed bar, but
+ *   the comparison cannot be made mechanically, so it stands on its reasoning.
+ * - `contradicted`: the arithmetic says the opposite of the verdict. It counts
+ *   for nothing.
+ * - `unbarred`: it states a reading and evidence, but the test fixed no bar
+ *   before it — there was nothing for it to pass or fail against.
+ * - `asserted`: no reading or no evidence — "it passed", and nothing to check.
+ *
+ * Only `checked` and `reasoned` are strong. The operator's rule, 2026-12-28: a
+ * bare "a person said it passes" is how a tree fills with superstition instead
+ * of understanding, so a person's verdict is not exempt from showing its basis.
+ */
+export type VerdictBasis = "checked" | "reasoned" | "contradicted" | "unbarred" | "asserted";
+
+export function basisOf(entry: VerdictEntry): VerdictBasis {
+  if (!entry.reading || entry.weighed.length === 0) return "asserted";
+  if (!entry.bar) return "unbarred";
+  if (entry.verdict === "inconclusive") return "reasoned";
+  const cmp = compareReading(entry.bar, entry.reading);
+  if (cmp === "unknown") return "reasoned";
+  const agrees = (entry.verdict === "supported" && cmp === "meets") || (entry.verdict === "refuted" && cmp === "misses");
+  return agrees ? "checked" : "contradicted";
+}
+
+const isStrong = (b: VerdictBasis) => b === "checked" || b === "reasoned";
+/**
+ * A person's result that states its reading and evidence opens the gate even
+ * when the test fixed no bar first (`unbarred`): they measured something and
+ * said where it came from. It is still not grounded — there was nothing for it
+ * to pass or fail against — so it stays in `verdictsToGround` until the test is
+ * sharpened and judged against a bar. A bare "it passed" (`asserted`) opens
+ * nothing.
+ */
+const showsBasis = (b: VerdictBasis) => isStrong(b) || b === "unbarred";
+
+/**
+ * Does this verdict still stand against the test as it is now? Not when new
+ * evidence has landed since (its evidence version is behind), and not when the
+ * bar it was given against has since been changed — moving the criteria
+ * reopens every verdict given against the old ones.
+ */
+export function isLive(entry: VerdictEntry, test: OstNode): boolean {
+  if (!isCurrent(entry, test)) return false;
+  if (entry.bar && entry.bar !== barOf(test)) return false;
+  return true;
+}
+
+/**
+ * The test's answer: among live, uncontradicted verdicts, a person's strong one,
+ * then the agent's strong one, then a person's weak one. A person outranks the
+ * agent at the same strength; a verdict that shows its basis outranks one that
+ * does not, whoever gave it.
+ */
+export function answerOf(test: OstNode): (VerdictEntry & { basis: VerdictBasis }) | null {
+  const live = readVerdicts(test)
+    .entries.filter((e) => isLive(e, test))
+    .map((e) => ({ ...e, basis: basisOf(e) }))
+    .filter((e) => e.basis !== "contradicted");
+  const pick = (source: "person" | "agent", ok: (b: VerdictBasis) => boolean) => {
+    const xs = live.filter((e) => e.source === source && ok(e.basis));
+    return xs.length ? xs[xs.length - 1] : null;
+  };
+  return (
+    pick("person", isStrong) ??
+    pick("agent", isStrong) ??
+    pick("person", (b) => b === "unbarred") ??
+    pick("person", () => true) ??
+    pick("agent", () => true)
+  );
+}
+
+/**
+ * A test counts as run — the build gate's question — when a PERSON answered it
+ * and showed the basis: a live verdict under `## Results` stating its reading
+ * and the evidence it came from (against the bar, where the test fixed one). Or a promotion to
+ * `validated` that `ost-agent promote` recorded in `## History`.
+ *
+ * What does not count: a hand-written block not in the verdict shape; a
+ * `validated` with no promotion on the record; a verdict new evidence or a moved
+ * bar has overtaken; and a bare "supported" with no reading or no evidence,
+ * which is an opinion. The agent's judgements are not results — see
+ * {@link hasVerdict}, and {@link gateSolution} for the operator's opt-in.
+ */
+export function hasRecordedResult(test: OstNode): boolean {
+  if (test.status === "validated" && promotionRecorded(test)) return true;
+  return readVerdicts(test).entries.some((e) => e.source === "person" && isLive(e, test) && showsBasis(basisOf(e)));
+}
+
+/**
+ * Does this test have an answer at all — any live verdict, however weak? This is
+ * what coverage reads: the question has been answered, and whether the answer
+ * shows its work is {@link needsGrounding}'s question.
  */
 export function hasVerdict(test: OstNode): boolean {
-  return hasRecordedResult(test) || currentVerdict(test) !== null;
+  if (test.status === "validated" && promotionRecorded(test)) return true;
+  return answerOf(test) !== null;
 }
 
-/** Is this test's current answer the agent's judgement, with no person's verdict over it? */
+/** Is this test's answer the agent's strong judgement, with no person's strong verdict over it? */
 export function answeredByJudgementOnly(test: OstNode): boolean {
-  return !hasRecordedResult(test) && currentVerdict(test)?.source === "agent";
+  if (hasRecordedResult(test)) return false;
+  const a = answerOf(test);
+  return a !== null && a.source === "agent" && isStrong(a.basis);
 }
 
-/** Does this test carry verdicts that new evidence overtook, with nothing current in their place? */
+/** Does this test carry verdicts that new evidence or a moved bar overtook, with nothing live in their place? */
 export function needsReconsidering(test: OstNode): boolean {
-  return !hasRecordedResult(test) && staleVerdicts(test).length > 0;
+  if (hasVerdict(test)) return false;
+  return readVerdicts(test).entries.some((e) => !isLive(e, test));
+}
+
+/**
+ * Is this test answered only by a verdict that does not show its basis — a
+ * person's bare "it passed", a verdict given with no bar to pass, or one the
+ * arithmetic contradicts? These are the loose learnings the agent is asked to
+ * push toward something checkable: fix a bar if the test has none
+ * (`ost_sharpen_test`), then judge it against the evidence with a reading.
+ */
+export function needsGrounding(test: OstNode): boolean {
+  if (test.status === "validated" && promotionRecorded(test)) return false;
+  const a = answerOf(test);
+  if (a) return !isStrong(a.basis);
+  const live = readVerdicts(test).entries.filter((e) => isLive(e, test));
+  return live.some((e) => basisOf(e) === "contradicted");
 }
 
 /** Per-solution debt across the whole tree, plus totals. */
@@ -149,6 +249,19 @@ export function gateSolution(tree: readonly OstNode[], title: string, opts: Gate
     ? ` ${debt.toReconsider.length} test(s) have verdicts new evidence overtook and must be reconsidered: ${debt.toReconsider.join("; ")}.`
     : "";
 
+  // Contrary results piling up beneath a solution put its standing in question,
+  // and a solution in question does not clear, however it cleared before.
+  const open = openStandings(tree).find((o) => titlesMatch(o.title, solution.title));
+  if (open) {
+    return {
+      cleared: false,
+      reason:
+        `"${title}" has ${open.contrary.length} refuted or inconclusive result(s) beneath it ` +
+        `(${open.reviewed ? `${open.reviewed} at its last review` : "never reviewed"}) — review its standing with ` +
+        `\`ost_review_standing\` (keep, revise or drop), weighing each: ${open.contrary.join("; ")}.`,
+      debt,
+    };
+  }
   if (debt.state === "tested") {
     return { cleared: true, reason: `${debt.testsRun} of ${debt.testsProposed} assumption test(s) recorded a result`, debt };
   }

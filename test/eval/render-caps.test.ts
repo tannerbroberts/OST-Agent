@@ -112,7 +112,7 @@ function buildFixture(vault: PassContext["vault"], dir: string): void {
     for (let k = 0; k < (i === 0 ? 200 : 1); k++) {
       recordResult(dir, {
         test: title,
-        verdict: "supported",
+        verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
         note: `ran it, ${phraseFrom(rnd)}`,
         by: "the fixture's human",
         uncovered: `leaves ${phraseFrom(rnd)} untested k${k}`,
@@ -585,7 +585,7 @@ describe("Z2 — the byte allowance, not the item cap, is what bounds long items
         for (let k = 0; k < 30; k++) {
           recordResult(dir, {
             test: title,
-            verdict: "supported",
+            verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
             note: `ran it, ${phraseFrom(rnd)}`,
             by: "the fixture's human",
             uncovered: `${longTitle("leaves untested", k)} — and nothing in this run speaks to it`,

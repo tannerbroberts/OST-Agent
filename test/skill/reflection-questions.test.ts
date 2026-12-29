@@ -131,7 +131,7 @@ describe("the binding is read off the tree, from whichever permit cleared the so
   const resultTest = node({
     title: "A human ran the desktop session",
     layer: "AssumptionTest",
-    body: "x\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — three of five sessions duplicated",
+    body: "x\n\n## Results\n- 2026-08-01 **supported** (ran by Tanner) — three of five sessions duplicated [reading: as recorded] [weighed: the run's notes]",
   });
   const unrunTest = node({ title: "Nobody ran this", layer: "AssumptionTest", body: "x" });
 

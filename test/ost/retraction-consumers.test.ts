@@ -341,7 +341,7 @@ describe("a retracted node is in no count, scan, gate or rollup", () => {
     // which is exactly what `computeCoverageDebt` counts. Written through
     // `appendUnderSection`'s heading argument, the human's position.
     for (const t of ["Regretted test", "Kept test"]) {
-      vault.appendUnderSection(t, "## Results", "- 2026-08-04 **supported** (ran by Tanner) — it worked");
+      vault.appendUnderSection(t, "## Results", "- 2026-08-04 **supported** (ran by Tanner) — it worked [reading: as recorded] [weighed: the run's notes]");
     }
     expect(computeCoverageDebt(vault.readTree()).gaps.map((g) => g.title)).toEqual(["Kept test", "Regretted test"]);
 

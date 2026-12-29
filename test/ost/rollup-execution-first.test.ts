@@ -70,7 +70,7 @@ function bucketLines(rendered: string): string[] {
 }
 
 const recordedResult = (verdict: "supported" | "refuted") => ({
-  body: `prose\n\n## Results\n- 2026-01-01 **${verdict}** (ran by Tanner) — it went that way`,
+  body: `prose\n\n## Results\n- 2026-01-01 **${verdict}** (ran by Tanner) — it went that way [reading: as recorded] [weighed: the run's notes]`,
 });
 
 const observedGreen = {

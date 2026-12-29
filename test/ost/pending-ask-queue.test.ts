@@ -105,7 +105,7 @@ describe("the queue clears itself — nothing is ever marked answered", () => {
     }, daysLater(0));
     recordResult(dir, {
       test: "Five operators try the checklist",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "five operators worked the list unprompted",
       by: "tanner",
       uncovered: "only this cohort",
