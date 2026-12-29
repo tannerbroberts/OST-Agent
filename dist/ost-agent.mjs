@@ -51645,7 +51645,9 @@ function renderStatus(ctx, census) {
   let hidden = 0;
   const tree = census.nodes;
   const byLayer = (l) => tree.filter((n) => n.layer === l).length;
-  const unvalidated = tree.filter((n) => n.status === "unvalidated").length;
+  const unvalidated = tree.filter(
+    (n) => n.status === "unvalidated" || n.status === void 0 && n.tags.includes(AGENT_IDEATED_TAG)
+  ).length;
   lines.push(`Vault: ${ctx.dir}`);
   lines.push(`Outcome: ${ctx.config.outcome}`);
   const breakdown = LAYERS.map((l) => `${l} ${byLayer(l)}`).join(", ");

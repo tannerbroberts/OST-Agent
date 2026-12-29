@@ -3221,9 +3221,11 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,495 tests across 392 files, verified 2026-12-29: `npx tsc --noEmit`
+> *Today:* **met** — 5,500 tests across 393 files, verified 2026-12-29: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
-> The newest file is `test/telemetry/run-report.test.ts` (`ost-agent run-report`: one
+> The newest file is `test/skill/rules-match-tools.test.ts` (the shipped commands and skill
+> name only the parent layers the tools accept, never a wikilink as a definition of done,
+> and never a status or tag the tool stamps itself). Before it, `test/telemetry/run-report.test.ts` (`ost-agent run-report`: one
 > session folded from the usage trace, with the host's declared cost and the agent's own
 > account kept beside it and never mixed into what was measured). Before it,
 > `test/eval/spec-first.test.ts` (the build loop's spec-first queue: a

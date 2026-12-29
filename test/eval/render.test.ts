@@ -124,6 +124,14 @@ describe("renderStatus — the attention section", () => {
   const lineFor = (text: string, prefix: string): string | undefined =>
     text.split("\n").find((l) => l.trim().startsWith(prefix));
 
+  test("counts a tagged node with no status field as awaiting review, and a promoted one as not", () => {
+    // What the tools write: the #unvalidated tag, no `status:` field.
+    buildPassContext(dir).vault.createNode({ title: "Tagged only", layer: "Unknown", tags: ["unvalidated"], links: [], body: FULL, evidence: "assertion" });
+    buildPassContext(dir).vault.createNode({ title: "Field only", layer: "Unknown", tags: [], links: [], body: FULL, evidence: "assertion", status: "unvalidated" });
+    buildPassContext(dir).vault.createNode({ title: "Promoted", layer: "Unknown", tags: ["unvalidated"], links: [], body: FULL, evidence: "assertion", status: "validated" });
+    expect(lineFor(status(), "Unvalidated (agent-ideated")).toBe("Unvalidated (agent-ideated, awaiting review): 2");
+  });
+
   test("a vault with no unknowns renders exactly the status it rendered before attention existed", () => {
     const ctx = buildPassContext(dir);
     // Pinned verbatim, not by prefix: the regression contract for the whole of
