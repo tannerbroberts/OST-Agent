@@ -14,7 +14,9 @@ import { initVault } from "../../src/runner/init.js";
 import { setOutcome } from "../../src/runner/set-outcome.js";
 import { buildPassContext } from "../../src/runner/context.js";
 import { regenerateStandingBriefing } from "../../src/ost/standing-briefing.js";
-import { CHILD_HIERARCHY } from "../../src/security/tools.js";
+import { buildOstTools, CHILD_HIERARCHY } from "../../src/security/tools.js";
+import { MCP_TOOL_NAMES } from "../../src/mcp/server.js";
+import { Vault } from "../../src/ost/vault.js";
 import { FRONTMATTER_FIELDS, NODE_STATUSES } from "../../src/ost/node.js";
 import { RESERVED_HEADINGS, VERDICTS } from "../../src/ost/headings.js";
 import { LANES } from "../../src/knowledge/lanes.js";
@@ -22,6 +24,7 @@ import { BELIEVABILITY_LADDER } from "../../src/knowledge/believability.js";
 import { parseVerdictLine } from "../../src/ost/verdicts.js";
 import { checkInvariants } from "../../src/eval/invariants.js";
 import {
+  AGENT_WRITE_TOOLS,
   GENERATED_MARK,
   RULES_POINTER_HEADING,
   VAULT_RULES_PARENTS,
@@ -58,6 +61,27 @@ describe("the rules file is the code's lists, rendered", () => {
     const [person, agent] = block.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     expect(parseVerdictLine(person, "person")).not.toBeNull();
     expect(parseVerdictLine(agent, "agent")).not.toBeNull();
+  });
+
+  test("every tool it lists exists, and the arguments it lists are exactly the ones the tool requires", () => {
+    fs.writeFileSync(path.join(dir, "ost.config.yaml"), "outcome: x\n", "utf8");
+    const tools = buildOstTools({ vault: new Vault(dir), dir, remote: { enabled: false }, surface: "test" }, MCP_TOOL_NAMES) as unknown as {
+      name: string;
+      input_schema: { required?: string[] };
+    }[];
+    for (const t of AGENT_WRITE_TOOLS) {
+      const tool = tools.find((x) => x.name === t.tool);
+      expect(tool, `${t.tool} is not on the MCP surface`).toBeDefined();
+      expect([...t.args].sort(), t.tool).toEqual([...(tool!.input_schema.required ?? [])].sort());
+      expect(text).toContain(`\`${t.tool}\``);
+    }
+  });
+
+  test("it says where a new report goes, and what to do when the inbox or the briefing is out of reach", () => {
+    expect(text).toMatch(/## Where a new report goes/);
+    expect(text).toMatch(/most specific node whose claim it speaks/);
+    expect(text).toMatch(/That report is\s+enough/);
+    expect(text).toMatch(/until then it does not exist/);
   });
 
   test("it states the reconsideration path and who may promote", () => {
