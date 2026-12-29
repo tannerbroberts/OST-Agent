@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 2991416,
-    "sha256": "eba086550eb7e677cfba7fdf733ea2c716809366f241c665953461db08715a57"
+    "bytes": 3003656,
+    "sha256": "6ad1de290da3c3c2fb1b01fe6f9ebeb144a5172157878098fbd4cfcfba34822b"
   },
   "capabilities": [
     {
@@ -399,6 +399,11 @@
     },
     {
       "name": "routing-record",
+      "surface": "cli-command",
+      "fingerprint": "0f49653beab6e906cd69a4776c127aef078c2406590a209ce06e32b7892def55"
+    },
+    {
+      "name": "run-report",
       "surface": "cli-command",
       "fingerprint": "0f49653beab6e906cd69a4776c127aef078c2406590a209ce06e32b7892def55"
     },
