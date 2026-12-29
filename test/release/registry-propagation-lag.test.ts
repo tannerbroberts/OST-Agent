@@ -227,9 +227,13 @@ describe("registry propagation lag — the last ten versions cut on main", () =>
     expect(pkg.private).toBe(true);
     expect(Object.values(pkg.scripts).some((s) => s.includes("npm publish"))).toBe(false);
 
-    // Only CI. The `npm-publish` workflow CONTRIBUTING.md used to name has
-    // never existed.
-    expect(fs.readdirSync(path.join(repoRoot, ".github/workflows")).sort()).toEqual(["ci.yml"]);
+    // Only CI and the harness gate (2026-12-29), and neither publishes. The
+    // `npm-publish` workflow CONTRIBUTING.md used to name has never existed.
+    const workflows = fs.readdirSync(path.join(repoRoot, ".github/workflows")).sort();
+    expect(workflows).toEqual(["ci.yml", "harness-gate.yml"]);
+    for (const w of workflows) {
+      expect(fs.readFileSync(path.join(repoRoot, ".github/workflows", w), "utf8")).not.toMatch(/npm publish|registry-url/);
+    }
 
     // RELEASING.md says it in prose, and the prose and the tree agree.
     expect(fs.readFileSync(path.join(repoRoot, "RELEASING.md"), "utf8")).toContain(

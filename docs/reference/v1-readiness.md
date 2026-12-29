@@ -3221,13 +3221,15 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,459 tests across 391 files, verified 2026-12-28: `npx tsc --noEmit`
+> *Today:* **met** — 5,517 tests across 392 files, verified 2026-12-29: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
-> The newest file is `test/eval/spec-first.test.ts` (the build loop's spec-first queue: a
-> solution held up only by an unwritten spec is listed with the one file to write, and a
-> written spec mints the ordinary permit only once it is observed red). In that run, in a
+> The newest file is `test/eval/harness-gate.test.ts` (a telemetry-driven harness change
+> merges only if it beats the baseline on held-out tasks beyond the run-to-run noise floor
+> at the stated significance level; see `docs/reference/harness-gate.md`). In that run, in a
 > full clone, the one red file was the conflict-marker hook routes, red identically at
-> `5bdcb30` in the same container. The files before it are `test/ost/verify-unchanged.test.ts` (a verify whose answer has not
+> `5bdcb30` in the same container. Before it came `test/eval/spec-first.test.ts` (the build loop's spec-first queue: a
+> solution held up only by an unwritten spec is listed with the one file to write, and a
+> written spec mints the ordinary permit only once it is observed red). The files before that are `test/ost/verify-unchanged.test.ts` (a verify whose answer has not
 > changed writes nothing, and the build loop's pending list rotates least recently checked
 > first) and `test/ost/compact-instrument-log.test.ts` (the one-time cleanup of the repeats
 > already written keeps every fact the log held). The five files red in that run (conflict-marker hook routes, mutation self-derivation,
