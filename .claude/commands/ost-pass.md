@@ -18,7 +18,7 @@ Loop until the tree is current. **Each bucket's procedure and rules are a module
 3. Otherwise handle every bucket it returned, in this order:
    1. **`unmappedEvidence`** → distill each into a customer `#Opportunity` (`ost-rules-mapping`).
    2. **`underservedOpportunities`** → ideate distinct candidate `#Solution` nodes (`unvalidated`) up to the required minimum, one opportunity at a time (`ost-rules-ideation`).
-   3. **`solutionsMissingAssumptions`** → surface `#AssumptionTest` nodes (`unvalidated`) that *propose* small, fast tests; every one names an `instrument:` or a `humansRequired:` reason (`ost-rules-assumptions`).
+   3. **`solutionsMissingAssumptions`** → surface each belief as an `#Assumption` node, with `#AssumptionTest` nodes beneath it (never beneath the solution) that *propose* small, fast tests; every test names an `instrument:` or a `humansRequired:` reason (`ost-rules-assumptions`).
    4. **`solutionsMissingInstruments`** → re-write existing tests into a red-now instrument, or flag them humans-required (`ost-rules-instruments`).
    5. **`verdictsToReconsider`**, **`verdictsToGround`**, **`standingToReconsider`** → re-judge, ground or review against ALL the evidence now beneath them (`ost-rules-verdicts`).
    6. **`hygieneIssues`** → repair what you can — merge duplicates rather than annotating both — and annotate the rest (`ost-rules-hygiene`).

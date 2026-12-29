@@ -1,0 +1,42 @@
+name: Harness gate
+
+# A harness change driven by telemetry merges only if it beats the current
+# harness on held-out tasks, beyond the run-to-run noise floor, at the stated
+# significance level. See docs/reference/harness-gate.md.
+#
+# Its own workflow rather than a job in ci.yml because it must re-run when a
+# label is added or removed (the `telemetry-driven` label is one of the markers
+# that switches enforcement on), and adding those triggers to ci.yml would re-run
+# the whole suite on every label change.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  harness-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The gate compares the harness at the merge base with the harness at
+          # the head, and reads the ledger and the gate's config at both, so it
+          # needs history rather than a depth-1 checkout.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # Branch and labels go through the environment, never into the script
+      # text: both are chosen by whoever opens the pull request.
+      - name: Judge the harness change
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: npm run --silent harness-gate -- check --base "origin/$BASE_REF" --head HEAD --branch "$HEAD_BRANCH" --labels "$PR_LABELS" --summary "$GITHUB_STEP_SUMMARY"

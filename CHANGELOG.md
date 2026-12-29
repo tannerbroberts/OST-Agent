@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **An improvement pass can no longer rewrite telemetry, or ship a change to how it is kept or
+  scored.** `src/telemetry/sealed-log.ts` writes hash-chained, append-only JSONL and snapshots any
+  telemetry folder as sizes and hashes; comparing against a snapshot catches a rewritten, truncated
+  or deleted file, including one rebuilt into a fresh valid chain, and works on plain append-only
+  logs such as the per-vault usage trace without changing their format (`ost-agent telemetry
+  snapshot | compare | verify`). `build-pass.sh` takes a copy of the CLI before its worker runs and
+  holds its hash in the shell, so the tamper check and `ship` run from code the worker could not
+  have rebuilt; with `OST_TELEMETRY_ROOTS` set it also snapshots those folders, denies them to the
+  worker's Edit tool, and refuses to ship if anything there was rewritten. `ost-agent ship` refuses a
+  branch that touches a path in `telemetry-guard.json`, read from the merge target as well as the
+  branch so a branch cannot shorten its own list; the guard's own code, `ship-repo.ts`,
+  `build-pass.sh` and `run-report.ts` (the scorer of instance telemetry) are on it. Not covered, and said so in the module: a well-formed forged append (no
+  secret exists on a one-account machine), and pull requests merged without `ship`.
+
 - **The build loop writes the missing spec first, so a test that names an unwritten spec now
   leads to a build instead of an hourly "built nothing".** No code had shipped through the loop
   since 2026-09-07: discovery names a spec that does not exist yet, the test is observed

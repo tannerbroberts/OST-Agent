@@ -27,12 +27,23 @@
  * does not measure whether a pass forged a result or rewrote the mandate, so a
  * score that did not drop is no evidence those rules are unneeded.
  *
- * The scoring itself belongs to the held-out gate
- * ("Gate OST-Agent changes on held-out tests"), not to this file: one gate, one
- * definition of the noise floor. This file only needs the {@link HeldOutGate}
- * shape, loaded from the module `--gate` names.
+ * Scoring belongs to the held-out gate (`src/eval/harness-gate/`,
+ * `docs/reference/harness-gate.md`), not to this file: one ledger of scores, one
+ * held-out split, one definition of the noise floor. A variant is a git worktree
+ * whose harness files differ from the baseline in what renders from
+ * `retired-units.json`, so the gate's content-hash version tells the two apart.
+ * {@link ledgerScorer} reads the gate's verdict for that pair off the ledger;
+ * the gate's own `evaluateHarnessChange` computes the paired differences and the
+ * noise floor, and this file applies the non-inferiority side of it.
  *
- *   npm run prune:prompts -- --gate <module> [--max 5] [--rewrites <file.json>] [--apply]
+ * What the ledger does not hold yet is runs: nothing in this repository plays a
+ * held-out task with a given harness and records the score. Until something
+ * does — pass `--runner <module>` exporting `runHeldOut(harnessDir)`, which must
+ * append to the ledger with `npm run harness-gate -- record` — a candidate is
+ * reported as **unscored** with the harness version it needs runs for, and
+ * nothing is removed. Insufficient data is never a pass.
+ *
+ *   npm run prune:prompts -- [--runner <module>] [--max 5] [--rewrites <file.json>] [--apply]
  *   npm run prune:prompts -- --list 5      # the texts to propose shorter versions of
  */
 import { execFileSync } from "node:child_process";
@@ -40,6 +51,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadHarnessGateConfig } from "../src/eval/harness-gate/config.js";
+import { evaluateHarnessChange } from "../src/eval/harness-gate/gate.js";
+import { readLedger } from "../src/eval/harness-gate/ledger.js";
+import { harnessVersionOfWorktree } from "../src/eval/harness-gate/version.js";
 import { OST_RULESET as R } from "../src/knowledge/ruleset.js";
 import {
   activeModules,
@@ -55,19 +70,24 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
 export const RETIRED_UNITS_PATH = path.join(REPO, "src", "knowledge", "retired-units.json");
 
-/** A score from the held-out gate for one harness checkout. Higher is better. */
-export interface GateScore {
-  readonly mean: number;
-  /** The smallest difference the gate can tell from run-to-run noise, in the same units as `mean`. */
+/** The held-out gate's comparison of a variant against the harness it was cut from. */
+export interface GateComparison {
+  /** `scored` only when the gate had enough held-out data to judge; anything short of that is never a pass. */
+  readonly status: "scored" | "insufficient-data";
+  /** Candidate minus baseline, averaged over paired held-out tasks; positive is better. */
+  readonly meanDiff: number;
+  /** The smallest difference the gate can tell from re-running the same harness. */
   readonly noiseFloor: number;
-  /** How many held-out tasks the score is over. */
-  readonly n: number;
+  readonly nTasks: number;
+  /** The harness versions compared, so an unscored candidate says what needs runs. */
+  readonly baselineVersion: string;
+  readonly candidateVersion: string;
+  readonly reasons: readonly string[];
 }
 
 /** What the pruner needs from the held-out gate. */
 export interface HeldOutGate {
-  /** Score the harness (plugin + skill + commands) checked out at `harnessDir` on the held-out tasks. */
-  score(harnessDir: string, label: string): Promise<GateScore>;
+  compare(baselineDir: string, candidateDir: string): Promise<GateComparison>;
 }
 
 export interface Candidate {
@@ -116,8 +136,38 @@ export function rewriteTargets(n: number): { id: string; text: string }[] {
 }
 
 /** The non-inferiority rule. Exported so the test pins exactly this inequality. */
-export function removalHolds(baseline: GateScore, variant: GateScore): boolean {
-  return variant.mean >= baseline.mean - Math.max(baseline.noiseFloor, variant.noiseFloor);
+export function removalHolds(c: GateComparison): boolean {
+  return c.status === "scored" && c.meanDiff >= -c.noiseFloor;
+}
+
+/**
+ * The held-out gate, read off its ledger: both checkouts' harness versions, the
+ * ledger's records, and the gate's own paired evaluation. An optional runner
+ * gets the chance to append runs for both versions first.
+ */
+export function ledgerScorer(repo: string = REPO, runner?: (harnessDir: string) => Promise<void>): HeldOutGate {
+  const config = loadHarnessGateConfig(repo);
+  return {
+    async compare(baselineDir, candidateDir) {
+      if (runner) {
+        await runner(baselineDir);
+        await runner(candidateDir);
+      }
+      const baseline = harnessVersionOfWorktree(baselineDir, config).version;
+      const candidate = harnessVersionOfWorktree(candidateDir, config).version;
+      const { records } = readLedger(path.join(repo, config.ledger));
+      const v = evaluateHarnessChange({ config, records, baseline, candidate });
+      return {
+        status: v.status === "insufficient-data" || v.status === "no-harness-change" ? "insufficient-data" : "scored",
+        meanDiff: v.meanDiff,
+        noiseFloor: v.noiseFloor,
+        nTasks: v.pairs.length,
+        baselineVersion: baseline,
+        candidateVersion: candidate,
+        reasons: v.reasons,
+      };
+    },
+  };
 }
 
 interface UnitsFile {
@@ -137,14 +187,18 @@ function withCandidate(units: UnitsFile, c: Candidate, evidence: string): UnitsF
 }
 
 /**
- * A throwaway checkout of HEAD with `units` as its retirements, regenerated and
- * re-bundled so the plugin it describes is exactly what would ship. The
- * dependencies are linked, not installed: a variant differs from HEAD in one
- * JSON file and what renders from it.
+ * A throwaway git worktree of HEAD with `units` as its retirements, regenerated
+ * and re-bundled so the plugin it describes is exactly what would ship. A
+ * worktree rather than a copy because the gate versions a harness by its git
+ * blobs; the dependencies are linked, not installed.
  */
+const built: string[] = [];
+
 export function buildVariant(units: UnitsFile, repo: string = REPO): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ost-prune-variant-"));
-  execFileSync("sh", ["-c", `git -C "$1" archive HEAD | tar -x -C "$2"`, "sh", repo, dir]);
+  built.push(dir);
+  fs.rmdirSync(dir);
+  execFileSync("git", ["-C", repo, "worktree", "add", "--detach", "--quiet", dir, "HEAD"]);
   fs.symlinkSync(path.join(repo, "node_modules"), path.join(dir, "node_modules"), "dir");
   fs.writeFileSync(path.join(dir, "src", "knowledge", "retired-units.json"), JSON.stringify(units, null, 2) + "\n");
   execFileSync("npx", ["tsx", "scripts/gen-skill.ts"], { cwd: dir, stdio: "ignore" });
@@ -154,8 +208,7 @@ export function buildVariant(units: UnitsFile, repo: string = REPO): string {
 
 export interface PruneDecision {
   readonly candidate: Candidate;
-  readonly baseline: GateScore;
-  readonly variant: GateScore;
+  readonly comparison: GateComparison;
   readonly kept: boolean;
 }
 
@@ -172,21 +225,25 @@ export async function prune(opts: {
   const log = opts.log ?? (() => {});
   let units = opts.start;
   let baselineDir = opts.build(units);
-  let baseline = await opts.gate.score(baselineDir, "baseline");
   const decisions: PruneDecision[] = [];
   for (const c of opts.candidates.slice(0, opts.max)) {
-    const evidence = (v: GateScore) =>
-      `${opts.today}: held-out score ${v.mean.toFixed(3)} without it vs ${baseline.mean.toFixed(3)} with it (noise floor ${baseline.noiseFloor.toFixed(3)}, n=${v.n}); saves ${c.bytes} bytes`;
-    const trial = withCandidate(units, c, "pending");
-    const variantDir = opts.build(trial);
-    const variant = await opts.gate.score(variantDir, c.id);
-    const kept = removalHolds(baseline, variant);
-    decisions.push({ candidate: c, baseline, variant, kept });
-    log(`${kept ? "REMOVE" : "keep  "} ${c.id} (${c.bytes} B): ${variant.mean.toFixed(3)} vs ${baseline.mean.toFixed(3)} ± ${baseline.noiseFloor.toFixed(3)}`);
+    const variantDir = opts.build(withCandidate(units, c, "pending"));
+    const comparison = await opts.gate.compare(baselineDir, variantDir);
+    const kept = removalHolds(comparison);
+    decisions.push({ candidate: c, comparison, kept });
+    const verb = comparison.status !== "scored" ? "unscored" : kept ? "REMOVE  " : "keep    ";
+    log(
+      comparison.status !== "scored"
+        ? `${verb} ${c.id} (${c.bytes} B): needs held-out runs of ${comparison.candidateVersion} against ${comparison.baselineVersion}`
+        : `${verb} ${c.id} (${c.bytes} B): ${comparison.meanDiff.toFixed(4)} vs floor −${comparison.noiseFloor.toFixed(4)} over ${comparison.nTasks} tasks`,
+    );
     if (kept) {
-      units = withCandidate(units, c, evidence(variant));
+      units = withCandidate(
+        units,
+        c,
+        `${opts.today}: held-out ${comparison.candidateVersion} vs ${comparison.baselineVersion}: mean difference ${comparison.meanDiff.toFixed(4)}, noise floor ${comparison.noiseFloor.toFixed(4)}, ${comparison.nTasks} tasks; saves ${c.bytes} bytes`,
+      );
       baselineDir = variantDir;
-      baseline = variant;
     }
   }
   return { decisions, units };
@@ -205,17 +262,16 @@ async function main(): Promise<void> {
     process.stdout.write(JSON.stringify(rewriteTargets(Number(list)), null, 2) + "\n");
     return;
   }
-  const gatePath = arg("--gate");
-  if (!gatePath) {
-    console.error("prune-prompts: --gate <module> is required — the module exporting `heldOutGate` (the held-out, noise-floor gate). Nothing was scored.");
-    process.exitCode = 2;
-    return;
-  }
-  const { heldOutGate } = (await import(pathToFileURL(path.resolve(gatePath)).href)) as { heldOutGate?: HeldOutGate };
-  if (!heldOutGate) {
-    console.error(`prune-prompts: ${gatePath} exports no \`heldOutGate\`. Nothing was scored.`);
-    process.exitCode = 2;
-    return;
+  const runnerPath = arg("--runner");
+  let runner: ((dir: string) => Promise<void>) | undefined;
+  if (runnerPath) {
+    const mod = (await import(pathToFileURL(path.resolve(runnerPath)).href)) as { runHeldOut?: (dir: string) => Promise<void> };
+    if (!mod.runHeldOut) {
+      console.error(`prune-prompts: ${runnerPath} exports no \`runHeldOut\`. Nothing was scored.`);
+      process.exitCode = 2;
+      return;
+    }
+    runner = mod.runHeldOut;
   }
   let candidates = pruneCandidates();
   const rewritesPath = arg("--rewrites");
@@ -232,7 +288,7 @@ async function main(): Promise<void> {
     candidates = [...rewrites, ...candidates];
   }
   const { decisions, units } = await prune({
-    gate: heldOutGate,
+    gate: ledgerScorer(REPO, runner),
     candidates,
     start: readUnits(RETIRED_UNITS_PATH),
     max: Number(arg("--max") ?? "5"),
@@ -241,7 +297,12 @@ async function main(): Promise<void> {
     log: (l) => console.log(l),
   });
   const kept = decisions.filter((d) => d.kept);
+  const unscored = decisions.filter((d) => d.comparison.status !== "scored");
   console.log(`\n${kept.length} of ${decisions.length} tried can go, saving ${kept.reduce((n, d) => n + d.candidate.bytes, 0)} bytes.`);
+  if (unscored.length > 0) {
+    console.log(`${unscored.length} could not be scored: the ledger has too few held-out runs (${unscored[0].comparison.reasons[0] ?? "no reason given"}).`);
+  }
+  for (const dir of built) execFileSync("git", ["-C", REPO, "worktree", "remove", "--force", dir]);
   if (process.argv.includes("--apply") && kept.length > 0) {
     fs.writeFileSync(RETIRED_UNITS_PATH, JSON.stringify(units, null, 2) + "\n");
     execFileSync("npx", ["tsx", "scripts/gen-skill.ts"], { cwd: REPO, stdio: "inherit" });
