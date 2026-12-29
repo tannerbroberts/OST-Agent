@@ -581,8 +581,9 @@ export interface NextWork {
   verdictsToGround: string[];
   /**
    * Opportunities, Solutions and Assumptions whose standing is open: two or more
-   * tests anywhere beneath them now answer `refuted` or `inconclusive`, more than
-   * their last standing review saw.
+   * contrary items anywhere beneath them — tests now answering `refuted` or
+   * `inconclusive`, and evidence attached as contradicting — more than their last
+   * standing review saw.
    *
    * The backtrack path (operator, 2026-12-29): small contrary results piling up
    * under a major initiative must be able to reopen it. Blocks `done`, and a
@@ -1836,7 +1837,7 @@ export function computeNextWork(
     );
   if (allStandingToReconsider.length)
     parts.push(
-      `${allStandingToReconsider.length} node(s) with refuted or inconclusive results piling up beneath them → review each ` +
+      `${allStandingToReconsider.length} node(s) with refuted or inconclusive results, or contradicting evidence, piling up beneath them → review each ` +
         `one's standing with \`ost_review_standing\` (keep, revise or drop), weighing every contrary result`,
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) → annotate (never delete)`);

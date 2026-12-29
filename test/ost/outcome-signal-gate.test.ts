@@ -168,7 +168,7 @@ const REFUSING: Record<string, () => Promise<unknown>> = {
       weighed: ["the outcome"],
       uncovered: "none",
     }),
-  ost_add_evidence: () => call("ost_add_evidence", { title: ROOT, evidence: CLAIM, why: CLAIM }),
+  ost_add_evidence: () => call("ost_add_evidence", { title: ROOT, evidence: CLAIM, why: CLAIM, bears: "supports" }),
   ost_sharpen_test: () =>
     call("ost_sharpen_test", { test: ROOT, claim: CLAIM, measure: CLAIM, threshold: "at least 1 of 1", why: CLAIM }),
   ost_review_standing: () =>
