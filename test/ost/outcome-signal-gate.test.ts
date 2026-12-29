@@ -160,8 +160,19 @@ const REFUSING: Record<string, () => Promise<unknown>> = {
     call("ost_set_instrument", { test: ROOT, instrument: "npx vitest run test/ost/x.test.ts", why: CLAIM }),
   ost_flag_humans_required: () => call("ost_flag_humans_required", { test: ROOT, why: CLAIM }),
   ost_judge_test: () =>
-    call("ost_judge_test", { test: ROOT, verdict: "supported", reasoning: CLAIM, weighed: ["the outcome"], uncovered: "none" }),
+    call("ost_judge_test", {
+      test: ROOT,
+      verdict: "supported",
+      reasoning: CLAIM,
+      reading: "1 of 1",
+      weighed: ["the outcome"],
+      uncovered: "none",
+    }),
   ost_add_evidence: () => call("ost_add_evidence", { title: ROOT, evidence: CLAIM, why: CLAIM }),
+  ost_sharpen_test: () =>
+    call("ost_sharpen_test", { test: ROOT, claim: CLAIM, measure: CLAIM, threshold: "at least 1 of 1", why: CLAIM }),
+  ost_review_standing: () =>
+    call("ost_review_standing", { node: ROOT, decision: "keep", reasoning: CLAIM, weighed: [CLAIM] }),
   ost_annotate: () => call("ost_annotate", { title: ROOT, issue: CLAIM }),
   ost_detach_nodes: () => call("ost_detach_nodes", { parent: ROOT, child: "Opp", why: CLAIM }),
   ost_edit_node: () => call("ost_edit_node", { title: ROOT, prose: CLAIM, why: "recording where we got to" }),

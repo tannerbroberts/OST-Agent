@@ -9,6 +9,7 @@
  * Purely a reader — it reads the tree + the `.ost-agent/` sidecar and reports.
  * It never mutates, so it carries no commit.
  */
+import { openStandings } from "../eval/standing.js";
 import {
   byTitle,
   childrenOfLayer,
@@ -46,7 +47,7 @@ import { classifyUnknown, contractGaps, resolutionState, type UnknownClass } fro
 import { VARIATION_DIMENSIONS, type VariationAssignment } from "../knowledge/forced-variation.js";
 import { buildIdeationRound, roundAssignments, type IdeationArm } from "../knowledge/blind-ideation.js";
 import { CAUTIOUS_LANE, isLane, type LaneId } from "../knowledge/lanes.js";
-import { hasRecordedResult, hasVerdict, needsReconsidering } from "../eval/evidence-debt.js";
+import { hasRecordedResult, hasVerdict, needsGrounding, needsReconsidering } from "../eval/evidence-debt.js";
 import { entriesUnder, EVIDENCE_HEADING } from "../ost/headings.js";
 import { unmetPrerequisites } from "../ost/prerequisites.js";
 import { solutionsAwaitingObservation, solutionsMissingInstruments } from "../eval/buildable.js";
@@ -565,6 +566,32 @@ export interface NextWork {
    * or `ost-agent result` from a person. May be capped; see {@link NextWork.truncated}.
    */
   verdictsToReconsider: string[];
+  /**
+   * Assumption tests answered only by a verdict that does not show its basis: a
+   * bare "it passed" with no reading or no evidence, a verdict given when the
+   * test had no bar, or one whose reading contradicts its own verdict.
+   *
+   * The formalization step (operator, 2026-12-28): a verdict that cannot be
+   * checked is an opinion, and a tree of them is superstition. Blocks `done`,
+   * because the agent holds the tools to clear it — `ost_sharpen_test` to give
+   * the test a claim, a measure and a bar, then `ost_judge_test` to state the
+   * reading against it from the evidence. A person can clear it too, with
+   * `ost-agent result --reading … --cites …`. May be capped; see {@link NextWork.truncated}.
+   */
+  verdictsToGround: string[];
+  /**
+   * Opportunities, Solutions and Assumptions whose standing is open: two or more
+   * tests anywhere beneath them now answer `refuted` or `inconclusive`, more than
+   * their last standing review saw.
+   *
+   * The backtrack path (operator, 2026-12-29): small contrary results piling up
+   * under a major initiative must be able to reopen it. Blocks `done`, and a
+   * Solution listed here does not clear its build gate. Cleared by
+   * `ost_review_standing` — keep, revise or drop — weighing every contrary
+   * result. The next contrary result beneath reopens it. May be capped; see
+   * {@link NextWork.truncated}.
+   */
+  standingToReconsider: string[];
   /**
    * P4c — shipped solutions with no recorded run: not asking to be built, but
    * asking to be proven.
@@ -1770,8 +1797,14 @@ export function computeNextWork(
   // words, and `scope.excluded` carries what the narrower verdict left out.
   const allVerdictsToReconsider = tree.filter((t) => t.layer === "AssumptionTest" && needsReconsidering(t)).map((t) => t.title);
   const verdictsToReconsider = capList(allVerdictsToReconsider, "verdictsToReconsider", truncated, listLimit);
+  const allVerdictsToGround = tree.filter((t) => t.layer === "AssumptionTest" && needsGrounding(t)).map((t) => t.title);
+  const verdictsToGround = capList(allVerdictsToGround, "verdictsToGround", truncated, listLimit);
+  const allStandingToReconsider = openStandings(tree).map((o) => o.title);
+  const standingToReconsider = capList(allStandingToReconsider, "standingToReconsider", truncated, listLimit);
   const done =
     allVerdictsToReconsider.length === 0 &&
+    allVerdictsToGround.length === 0 &&
+    allStandingToReconsider.length === 0 &&
     scopedUnmappedEvidence.length === 0 &&
     scopedUnderserved.length === 0 &&
     scopedMissingAssumptions.length === 0 &&
@@ -1795,6 +1828,16 @@ export function computeNextWork(
     parts.push(
       `${allVerdictsToReconsider.length} test(s) whose verdicts new evidence overtook → reconsider each with \`ost_judge_test\` ` +
         `against all the evidence it now rests on`,
+    );
+  if (allVerdictsToGround.length)
+    parts.push(
+      `${allVerdictsToGround.length} test(s) answered only by a verdict that does not show its basis → give each a bar ` +
+        `with \`ost_sharpen_test\` if it has none, then state the reading against it from the evidence with \`ost_judge_test\``,
+    );
+  if (allStandingToReconsider.length)
+    parts.push(
+      `${allStandingToReconsider.length} node(s) with refuted or inconclusive results piling up beneath them → review each ` +
+        `one's standing with \`ost_review_standing\` (keep, revise or drop), weighing every contrary result`,
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) → annotate (never delete)`);
   if (scopedOpenUnknowns.length)
@@ -2038,6 +2081,8 @@ export function computeNextWork(
     solutionsMissingAssumptions,
     solutionsMissingInstruments: solutionsMissingInstrumentsList,
     verdictsToReconsider,
+    verdictsToGround,
+    standingToReconsider,
     solutionsAwaitingObservation: solutionsAwaitingObservationList,
     assumptionWork,
     outstandingAsks,

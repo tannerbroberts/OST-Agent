@@ -90,7 +90,7 @@ describe("a solution is covered by any test that says how it will be answered", 
     const v = seed();
     recordResult(dir, {
       test: "Parents recognise the new name",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "8 of 10 parents at pickup knew what it was for",
       by: "Tanner",
       uncovered: "parents outside one school",

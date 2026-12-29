@@ -147,6 +147,8 @@ export const SENSE_TOOLS = {
     "ost_set_instrument",
     "ost_flag_humans_required",
     "ost_judge_test",
+    "ost_sharpen_test",
+    "ost_review_standing",
     "ost_add_evidence",
     "ost_annotate",
     "ost_detach_nodes",

@@ -145,6 +145,19 @@ export const JUDGEMENTS_HEADING = "## Judgements";
 export const EVIDENCE_HEADING = "## Evidence";
 
 /**
+ * The heading a standing review lives under (`ost_review_standing`).
+ *
+ * Reserved: a line here is what closes a node's open standing — the question of
+ * whether a Solution, Assumption or Opportunity still deserves its place once
+ * contrary results have piled up beneath it — and it records how many contrary
+ * results the review saw. Prose that could write one could wave off every
+ * future contrary result at once, so a line here is written only by
+ * `eval/standing.ts`'s `recordStandingReview`, through the one tool that demands
+ * a decision, its reasoning and every contrary result it weighed.
+ */
+export const STANDING_HEADING = "## Standing";
+
+/**
  * Headings only the human/CLI path may author.
  *
  * `## Results` is B1: `hasRecordedResult` clears `gateSolution`, backs a
@@ -170,6 +183,7 @@ export const RESERVED_HEADINGS: readonly string[] = Object.freeze([
   HISTORY_HEADING,
   OUTCOME_SIGNAL_HEADING,
   JUDGEMENTS_HEADING,
+  STANDING_HEADING,
 ]);
 
 /**

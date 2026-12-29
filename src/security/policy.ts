@@ -45,6 +45,12 @@ export const ALLOWED_TOOL_NAMES = [
   // `ost_add_evidence` is restrictive only: it attaches evidence after the fact
   // and REOPENS the verdicts resting on it, which can close a gate, never open one.
   "ost_judge_test",
+  // Sharpening fixes a test's claim, measure and bar before anyone judges it —
+  // the formalization step (operator, 2026-12-28: a bare verdict is opinion).
+  // Restrictive in effect: a moved bar reopens every verdict given against the
+  // old one, so it can close a gate and never open one.
+  "ost_sharpen_test",
+  "ost_review_standing",
   "ost_add_evidence",
   "ost_annotate",
   // The three that walked back append-only, granted together because they answer

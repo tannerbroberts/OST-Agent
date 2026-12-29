@@ -75,7 +75,7 @@ function recordOutcome(title: string, line: string): void {
 /** A test that both carries a result and cites the host — the joined shape. */
 function citedTestWithResult(title: string, verdict: string): void {
   writeTest(title, "## Method\nrun the funnel\n", "WEB:example.com");
-  recordOutcome(title, `- 2026-01-01 **${verdict}** (ran by Tanner) — what happened`);
+  recordOutcome(title, `- 2026-01-01 **${verdict}** (ran by Tanner) — what happened [reading: as recorded] [weighed: the run's notes]`);
 }
 
 const corroborate = (reason: string, over: Record<string, unknown> = {}) => ({
@@ -110,7 +110,7 @@ describe("ost_rank_source — a corroboration must name a result", () => {
     // The replay the ledger closes: any already-supported test would otherwise mint
     // standing for a source that predicted nothing.
     writeTest("Somebody else's test", "## Method\nran last sprint\n", "INBOX:note.md");
-    recordOutcome("Somebody else's test", "- 2026-01-01 **supported** (ran by Tanner) — held");
+    recordOutcome("Somebody else's test", "- 2026-01-01 **supported** (ran by Tanner) — held [reading: as recorded] [weighed: the run's notes]");
     await expect(rankSource().run(corroborate("corroborated by [[Somebody else's test]]"))).rejects.toThrow(
       /was never cited on the test\(s\) named here/,
     );
@@ -212,7 +212,7 @@ describe("ost_rank_source — a corroboration must name a result", () => {
     // the ingesting surface says `inbox`, so the row is `channel:inbox`.
     writeEvidence(dir, { id: "INBOX:note.md", source: "INBOX:note.md", title: "n", timestamp: "", body: "b" }, "inbox");
     writeTest("Builder was right", "## Method\nchecked it\n", "INBOX:note.md");
-    recordOutcome("Builder was right", "- 2026-01-01 **supported** (ran by Tanner) — held");
+    recordOutcome("Builder was right", "- 2026-01-01 **supported** (ran by Tanner) — held [reading: as recorded] [weighed: the run's notes]");
     const out = await rankSource().run({
       kind: "channel",
       id: "inbox",

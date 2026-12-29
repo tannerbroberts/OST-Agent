@@ -6,7 +6,7 @@ function node(title: string, body: string, extra: Partial<OstNode> = {}): OstNod
   return { title, layer: "AssumptionTest", tags: [], links: [], body, ...extra };
 }
 
-const RESULT = "## Results\n- 2026-07-25 **supported** (ran by Tanner) — 4 of 5 finished";
+const RESULT = "## Results\n- 2026-07-25 **supported** (ran by Tanner) — 4 of 5 finished [reading: as recorded] [weighed: the run's notes]";
 const UNCOVERED = `${UNCOVERED_HEADING}\n- 2026-07-25 (supported) — says nothing about returning users`;
 
 describe("coverageOf", () => {
@@ -36,7 +36,7 @@ describe("coverageOf", () => {
   test("counts entries, so a second result on an already-bounded test goes unbounded", () => {
     // This is the case the field exists for: the artefact grows, the statement of
     // what it does not cover does not, and the extra claim rides in unexamined.
-    const body = `the plan\n\n${RESULT}\n- 2026-07-26 **supported** (ran by Tanner) — again, 9 of 10\n\n${UNCOVERED}`;
+    const body = `the plan\n\n${RESULT}\n- 2026-07-26 **supported** (ran by Tanner) — again, 9 of 10 [reading: as recorded] [weighed: the run's notes]\n\n${UNCOVERED}`;
     const c = coverageOf(node("Asm", body));
 
     expect(c.claimed).toBe(2);

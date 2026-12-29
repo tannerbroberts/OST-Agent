@@ -354,7 +354,7 @@ describe("what an outcome is: a verdict under a reserved heading", () => {
   const node = (body: string): Pick<OstNode, "body"> => ({ body });
 
   test("the verdict is read from the ## Results section, latest last", () => {
-    expect(recordedVerdict(node("## Results\n- 2026-01-01 **supported** (ran by T) — held\n"))).toBe("supported");
+    expect(recordedVerdict(node("## Results\n- 2026-01-01 **supported** (ran by T) — held [reading: as recorded] [weighed: the run's notes]\n"))).toBe("supported");
     expect(
       recordedVerdict(node("## Results\n- **supported** first\n- **refuted** on the rerun\n")),
     ).toBe("refuted");

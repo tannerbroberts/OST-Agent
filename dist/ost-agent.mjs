@@ -5384,9 +5384,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format: format2, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num))
-        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
+      const num2 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num2))
+        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format2 && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i2 = n.indexOf(".");
@@ -5426,8 +5426,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str4) => parseFloat(str4),
       stringify(node2) {
-        const num = Number(node2.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node2);
+        const num2 = Number(node2.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node2);
       }
     };
     var float = {
@@ -5866,8 +5866,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str4) => parseFloat(str4.replace(/_/g, "")),
       stringify(node2) {
-        const num = Number(node2.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node2);
+        const num2 = Number(node2.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node2);
       }
     };
     var float = {
@@ -6069,23 +6069,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str4, asBigInt) {
       const sign = str4[0];
       const parts = sign === "-" || sign === "+" ? str4.substring(1) : str4;
-      const num = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p2) => res2 * num(60) + num(p2), num(0));
-      return sign === "-" ? num(-1) * res : res;
+      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p2) => res2 * num2(60) + num2(p2), num2(0));
+      return sign === "-" ? num2(-1) * res : res;
     }
     function stringifySexagesimal(node2) {
       let { value } = node2;
-      let num = (n) => n;
+      let num2 = (n) => n;
       if (typeof value === "bigint")
-        num = (n) => BigInt(n);
+        num2 = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node2);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num(-1);
+        value *= num2(-1);
       }
-      const _60 = num(60);
+      const _60 = num2(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -11940,12 +11940,12 @@ var require_loader = __commonJS({
       }
     }
     function mergeMappings(state, destination, source, overridableKeys) {
-      var sourceKeys, key2, index, quantity;
+      var sourceKeys, key2, index, quantity2;
       if (!common.isObject(source)) {
         throwError(state, "cannot merge mappings; the provided source object is unacceptable");
       }
       sourceKeys = Object.keys(source);
-      for (index = 0, quantity = sourceKeys.length; index < quantity; index += 1) {
+      for (index = 0, quantity2 = sourceKeys.length; index < quantity2; index += 1) {
         key2 = sourceKeys[index];
         if (state.maxTotalMergeKeys !== -1 && ++state.totalMergeKeys > state.maxTotalMergeKeys) {
           throwError(state, "merge keys exceeded maxTotalMergeKeys (" + state.maxTotalMergeKeys + ")");
@@ -11957,10 +11957,10 @@ var require_loader = __commonJS({
       }
     }
     function storeMappingPair(state, _result, overridableKeys, keyTag, keyNode, valueNode, startLine, startPos) {
-      var index, quantity;
+      var index, quantity2;
       if (Array.isArray(keyNode)) {
         keyNode = Array.prototype.slice.call(keyNode);
-        for (index = 0, quantity = keyNode.length; index < quantity; index += 1) {
+        for (index = 0, quantity2 = keyNode.length; index < quantity2; index += 1) {
           if (Array.isArray(keyNode[index])) {
             throwError(state, "nested arrays are not supported inside keys");
           }
@@ -11978,7 +11978,7 @@ var require_loader = __commonJS({
       }
       if (keyTag === "tag:yaml.org,2002:merge") {
         if (Array.isArray(valueNode)) {
-          for (index = 0, quantity = valueNode.length; index < quantity; index += 1) {
+          for (index = 0, quantity2 = valueNode.length; index < quantity2; index += 1) {
             mergeMappings(state, _result, valueNode[index], overridableKeys);
           }
         } else {
@@ -20987,13 +20987,13 @@ var require_codegen = __commonJS({
         this._currNode.nodes.push(node2);
         this._nodes.push(node2);
       }
-      _endBlockNode(N1, N2) {
+      _endBlockNode(N1, N22) {
         const n = this._currNode;
-        if (n instanceof N1 || N2 && n instanceof N2) {
+        if (n instanceof N1 || N22 && n instanceof N22) {
           this._nodes.pop();
           return this;
         }
-        throw new Error(`CodeGen: not in block "${N2 ? `${N1.kind}/${N2.kind}` : N1.kind}"`);
+        throw new Error(`CodeGen: not in block "${N22 ? `${N1.kind}/${N22.kind}` : N1.kind}"`);
       }
       _elseNode(node2) {
         const n = this._currNode;
@@ -34160,6 +34160,7 @@ var OUTCOME_SIGNAL_HEADING = "## Outcome Signal";
 var HISTORY_HEADING = "## History";
 var JUDGEMENTS_HEADING = "## Judgements";
 var EVIDENCE_HEADING = "## Evidence";
+var STANDING_HEADING = "## Standing";
 var RESERVED_HEADINGS = Object.freeze([
   RESULTS_HEADING,
   UNCOVERED_HEADING,
@@ -34167,7 +34168,8 @@ var RESERVED_HEADINGS = Object.freeze([
   RETRACTION_HEADING,
   HISTORY_HEADING,
   OUTCOME_SIGNAL_HEADING,
-  JUDGEMENTS_HEADING
+  JUDGEMENTS_HEADING,
+  STANDING_HEADING
 ]);
 var VERDICTS = ["supported", "refuted", "inconclusive"];
 function headingName(heading) {
@@ -34201,21 +34203,150 @@ function reservedHeadingIn(content) {
   return null;
 }
 
+// src/eval/standing.ts
+var STANDING_THRESHOLD = 2;
+var STANDING_DECISIONS = ["keep", "revise", "drop"];
+var STANDING_LAYERS = ["Opportunity", "Solution", "Assumption"];
+var LINE = /^-?\s*(\d{4}-\d{2}-\d{2})\s+\*\*(keep|revise|drop)\*\*\s+\(reviewed by ([^)]+)\)\s+\u2014\s+(.*?)\s*\[contrary: (\d+)\]\s*(?:\[weighed: ([^\]]*)\])?\s*$/i;
+function formatStandingLine(r2) {
+  const clean3 = (s) => s.replace(/[\[\]\n]/g, " ").replace(/\s+/g, " ").trim();
+  return `- ${r2.on} **${r2.decision}** (reviewed by ${r2.by}) \u2014 ${clean3(r2.note)} [contrary: ${r2.contrary}]` + (r2.weighed.length ? ` [weighed: ${r2.weighed.map((w) => clean3(w).replace(/;/g, ",")).join("; ")}]` : "");
+}
+function parseStandingLine(line) {
+  const m = LINE.exec(line.trim());
+  if (!m) return null;
+  return {
+    on: m[1],
+    decision: m[2].toLowerCase(),
+    by: m[3].trim(),
+    note: m[4].trim(),
+    contrary: Number(m[5]),
+    weighed: m[6] ? m[6].split(";").map((s) => s.trim()).filter(Boolean) : []
+  };
+}
+function readStanding(node2) {
+  const out = [];
+  let inside = false;
+  for (const raw of node2.body.split("\n")) {
+    if (/^##\s/.test(raw)) {
+      inside = raw.trim().toLowerCase() === STANDING_HEADING.toLowerCase();
+      continue;
+    }
+    if (!inside) continue;
+    const r2 = parseStandingLine(raw);
+    if (r2) out.push(r2);
+  }
+  return out;
+}
+function lastReviewedCount(node2) {
+  const all = readStanding(node2);
+  return all.length ? all[all.length - 1].contrary : 0;
+}
+function isContrary(test) {
+  if (test.layer !== "AssumptionTest" || test.status === "deferred") return false;
+  const a = answerOf(test);
+  return !!a && (a.verdict === "refuted" || a.verdict === "inconclusive");
+}
+function contraryBeneath(tree) {
+  const index = new Map(tree.map((n) => [n.title, n]));
+  const memo = /* @__PURE__ */ new Map();
+  const visiting = /* @__PURE__ */ new Set();
+  const walk = (title) => {
+    const hit = memo.get(title);
+    if (hit) return hit;
+    const node2 = index.get(title);
+    const out = /* @__PURE__ */ new Set();
+    if (!node2 || visiting.has(title)) return out;
+    visiting.add(title);
+    if (isContrary(node2)) out.add(node2.title);
+    if (node2.status !== "deferred") {
+      for (const child of node2.links) for (const t2 of walk(child)) out.add(t2);
+    }
+    visiting.delete(title);
+    memo.set(title, out);
+    return out;
+  };
+  const result = /* @__PURE__ */ new Map();
+  for (const n of tree) result.set(n.title, [...walk(n.title)].sort());
+  return result;
+}
+function openStandings(tree) {
+  const beneath = contraryBeneath(tree);
+  const live = liveNodes(tree);
+  const out = [];
+  for (const n of tree) {
+    if (!STANDING_LAYERS.includes(n.layer) || !live.has(n.title)) continue;
+    const contrary = beneath.get(n.title) ?? [];
+    const reviewed = lastReviewedCount(n);
+    if (contrary.length >= STANDING_THRESHOLD && contrary.length > reviewed) {
+      out.push({ title: n.title, layer: n.layer, contrary, reviewed });
+    }
+  }
+  return out;
+}
+function recordStandingReview(vault, filing, tree) {
+  if (!STANDING_DECISIONS.includes(filing.decision)) {
+    throw new Error(`"${filing.decision}" is not a standing decision \u2014 use one of: ${STANDING_DECISIONS.join(", ")}`);
+  }
+  const reasoning = (filing.reasoning ?? "").trim();
+  if (!reasoning) throw new Error("a standing review needs its reasoning \u2014 why the node keeps, changes or loses its place");
+  const node2 = vault.read(filing.node);
+  if (!STANDING_LAYERS.includes(node2.layer)) {
+    throw new Error(`"${filing.node}" is a ${node2.layer} \u2014 standing is reviewed on an Opportunity, a Solution or an Assumption`);
+  }
+  const weighed = (filing.weighed ?? []).map((w) => w.trim()).filter(Boolean);
+  if (weighed.length === 0) throw new Error("a standing review needs the results it weighed \u2014 name at least one");
+  const contrary = contraryBeneath(tree).get(node2.title) ?? [];
+  const lower = weighed.map((w) => w.toLowerCase());
+  const missed = contrary.filter((t2) => !lower.some((w) => w.includes(t2.toLowerCase())));
+  if (missed.length) {
+    throw new Error(
+      `refusing the review of "${filing.node}": it does not name ${missed.length} contrary result(s) beneath it \u2014 ${missed.join("; ")}. Read each and name it in \`weighed\`; a review closes only what it weighed.`
+    );
+  }
+  const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const line = formatStandingLine({ on, decision: filing.decision, by: filing.by, note: reasoning, contrary: contrary.length, weighed });
+  vault.appendUnderSection(node2.title, STANDING_HEADING, line, "machine");
+  if (filing.decision === "drop" && node2.status !== "deferred") {
+    vault.setStatus(node2.title, "deferred", `dropped on review of its standing (${contrary.length} contrary result(s) beneath it)`);
+  }
+  return { line, contrary };
+}
+function liveNodes(tree) {
+  const index = new Map(tree.map((n) => [n.title, n]));
+  const hasParent = /* @__PURE__ */ new Set();
+  for (const n of tree) for (const c3 of n.links) hasParent.add(c3);
+  const live = /* @__PURE__ */ new Set();
+  const stack = tree.filter((n) => !hasParent.has(n.title) && n.status !== "deferred").map((n) => n.title);
+  while (stack.length) {
+    const t2 = stack.pop();
+    if (live.has(t2)) continue;
+    const node2 = index.get(t2);
+    if (!node2 || node2.status === "deferred") continue;
+    live.add(t2);
+    for (const c3 of node2.links) if (!live.has(c3)) stack.push(c3);
+  }
+  return live;
+}
+
 // src/ost/verdicts.ts
-var LINE = /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
-var WEIGHED = /\s\[weighed: ([^\]]+)\]$/;
+var LINE2 = /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
+var TRAILER = /\s\[(weighed|reading|bar): ([^\]]+)\]$/;
 function parseVerdictLine(entry, source) {
-  const m = LINE.exec(entry.trim());
+  const m = LINE2.exec(entry.trim());
   if (!m) return null;
   const [, on, word, verb, by, version2, rest] = m;
   if (!VERDICTS.includes(word)) return null;
   if (verb === "ran" !== (source === "person")) return null;
   let note = rest.trim();
   let weighed = [];
-  const w = WEIGHED.exec(note);
-  if (w) {
-    weighed = w[1].split(";").map((s) => s.trim()).filter(Boolean);
-    note = note.slice(0, w.index).trim();
+  let reading2;
+  let bar;
+  for (let t2 = TRAILER.exec(note); t2; t2 = TRAILER.exec(note)) {
+    if (t2[1] === "weighed") weighed = t2[2].split(";").map((x2) => x2.trim()).filter(Boolean);
+    else if (t2[1] === "reading") reading2 = t2[2].trim();
+    else bar = t2[2].trim();
+    note = note.slice(0, t2.index).trim();
   }
   if (!note || !by.trim()) return null;
   if (source === "agent" && weighed.length === 0) return null;
@@ -34226,14 +34357,19 @@ function parseVerdictLine(entry, source) {
     by: by.trim(),
     note,
     weighed,
+    ...reading2 ? { reading: reading2 } : {},
+    ...bar ? { bar } : {},
     ...version2 !== void 0 ? { evidenceVersion: Number(version2) } : {}
   };
 }
 function formatVerdictLine(v) {
   const verb = v.source === "person" ? "ran" : "judged";
   const version2 = v.evidenceVersion !== void 0 ? `, evidence v${v.evidenceVersion}` : "";
-  const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.join("; ")}]` : "";
-  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version2}) \u2014 ${v.note}${weighed}`;
+  const clean3 = (x2) => x2.replace(/[\[\]\n]/g, " ").replace(/\s+/g, " ").trim();
+  const reading2 = v.reading ? ` [reading: ${clean3(v.reading)}]` : "";
+  const bar = v.bar ? ` [bar: ${clean3(v.bar)}]` : "";
+  const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.map(clean3).join("; ")}]` : "";
+  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version2}) \u2014 ${v.note}${reading2}${bar}${weighed}`;
 }
 function readVerdicts(node2) {
   const body = node2.body ?? "";
@@ -34257,19 +34393,261 @@ function evidenceVersionOf(node2) {
 function isCurrent(entry, node2) {
   return (entry.evidenceVersion ?? 0) >= evidenceVersionOf(node2);
 }
-function currentVerdict(node2) {
-  const current = readVerdicts(node2).entries.filter((e) => isCurrent(e, node2));
-  const person = current.filter((e) => e.source === "person");
-  if (person.length) return person[person.length - 1];
-  const agent = current.filter((e) => e.source === "agent");
-  return agent.length ? agent[agent.length - 1] : null;
-}
-function staleVerdicts(node2) {
-  if (currentVerdict(node2)) return [];
-  return readVerdicts(node2).entries.filter((e) => !isCurrent(e, node2));
-}
 function promotionRecorded(node2) {
   return entriesUnder(node2.body ?? "", HISTORY_HEADING).some((l) => /→ validated \(promoted by [^)]+\)/.test(l));
+}
+
+// src/ost/criteria.ts
+var WORDS = {
+  zero: 0,
+  none: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  hundred: 100
+};
+var N = String.raw`(\d[\d,]*(?:\.\d+)?|zero|none|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred)`;
+function num(token) {
+  const t2 = token.toLowerCase().replace(/,/g, "");
+  return t2 in WORDS ? WORDS[t2] : Number(t2);
+}
+var QTY = new RegExp(String.raw`${N}(?:\s*(%|percent))?(?:\s+(?:of|out of|in)\s+(?:the\s+)?${N})?`, "i");
+function quantity(text2) {
+  const m = QTY.exec(text2);
+  if (!m) return null;
+  const value = num(m[1]);
+  if (!Number.isFinite(value)) return null;
+  const of = m[3] !== void 0 ? num(m[3]) : void 0;
+  return { value, ...of !== void 0 && Number.isFinite(of) && of > 0 ? { of } : {}, ...m[2] ? { percent: true } : {} };
+}
+var PREFIX = [
+  [/\b(?:at least|no fewer than|no less than|a minimum of|minimum of|at or above)\s+/i, ">="],
+  [/(?:>=|≥)\s*/, ">="],
+  [/\b(?:more than|greater than|over|above)\s+/i, ">"],
+  [/>\s*/, ">"],
+  [/\b(?:at most|no more than|up to|a maximum of|maximum of|at or below)\s+/i, "<="],
+  [/(?:<=|≤)\s*/, "<="],
+  [/\b(?:fewer than|less than|under|below)\s+/i, "<"],
+  [/<\s*/, "<"],
+  [/\bexactly\s+/i, "="]
+];
+var SUFFIX = [
+  [/\s+(?:or more|or better|or higher|and above|and up)\b/i, ">="],
+  [/\s+(?:or fewer|or less|or worse|or lower)\b/i, "<="]
+];
+function parseBar(bar) {
+  const text2 = bar.trim();
+  if (/^(?:zero|none)\b/i.test(text2) || /^no\b(?!\s+(?:more|fewer|less)\b)/i.test(text2) || /^0\b/.test(text2)) {
+    return { op: "=", value: 0 };
+  }
+  let best = null;
+  for (const [re, op] of PREFIX) {
+    const m = re.exec(text2);
+    if (!m) continue;
+    const end = m.index + m[0].length;
+    if (!best || m.index < best.index || m.index === best.index && end > best.end) best = { index: m.index, end, op };
+  }
+  if (best) {
+    const q2 = quantity(text2.slice(best.end));
+    if (q2) return { op: best.op, ...q2 };
+  }
+  for (const [re, op] of SUFFIX) {
+    const m = re.exec(text2);
+    if (!m) continue;
+    const before = text2.slice(0, m.index);
+    const q2 = quantity(before.slice(Math.max(0, before.search(/\S+(?:\s+(?:of|out of|in)\s+\S+)?$/))));
+    if (q2) return { op, ...q2 };
+  }
+  const bare = /^(\d[\d,]*|\w+)\s+(?:of|out of|in)\s+\S+/i.exec(text2);
+  if (bare) {
+    const q2 = quantity(text2);
+    if (q2 && q2.of !== void 0) return { op: ">=", ...q2 };
+  }
+  return null;
+}
+function parseReading(reading2) {
+  const text2 = reading2.trim();
+  if (/^(?:zero|none|no)\b/i.test(text2) && !/^no\s+(?:more|fewer|less)\b/i.test(text2)) return { value: 0 };
+  return quantity(text2);
+}
+function compareReading(bar, reading2) {
+  const b2 = parseBar(bar);
+  const r2 = parseReading(reading2);
+  if (!b2 || !r2) return "unknown";
+  let left;
+  let right;
+  if (b2.percent || r2.percent) {
+    const asPct = (q2) => q2.percent ? q2.value : q2.of ? q2.value / q2.of * 100 : NaN;
+    left = asPct(r2);
+    right = b2.percent ? b2.value : b2.of ? b2.value / b2.of * 100 : NaN;
+  } else if (b2.of !== void 0 && r2.of !== void 0 && b2.of !== r2.of) {
+    left = r2.value / r2.of;
+    right = b2.value / b2.of;
+  } else {
+    left = r2.value;
+    right = b2.value;
+  }
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return "unknown";
+  const ok = b2.op === ">=" ? left >= right : b2.op === ">" ? left > right : b2.op === "<=" ? left <= right : b2.op === "<" ? left < right : left === right;
+  return ok ? "meets" : "misses";
+}
+
+// src/eval/coverage.ts
+function countEntriesUnder(body, heading) {
+  return entriesUnder(body, heading).length;
+}
+function coverageOf(test) {
+  const results = countEntriesUnder(test.body, RESULTS_HEADING) + countEntriesUnder(test.body, JUDGEMENTS_HEADING);
+  const claimed = results > 0 ? results : hasRecordedResult(test) ? 1 : 0;
+  const stated = countEntriesUnder(test.body, UNCOVERED_HEADING);
+  return { claimed, stated, unbounded: Math.max(0, claimed - stated) };
+}
+var PRECOMMIT_LEAD = /^\s*\*\*([^*]*pre-commit[^*]*)\*\*[:.]?\s*|(?<=\s)\*\*(?=\S)([^*]*pre-commit[^*]*)(?:[:.]\*\*|\*\*[:.])\s*/i;
+var BOLD_OPEN = /^\s*\*\*/;
+function paragraphAt(lines, start) {
+  const block = [lines[start]];
+  for (const line of lines.slice(start + 1)) {
+    const trimmed2 = line.trim();
+    if (!trimmed2 || /^#{1,6}\s/.test(trimmed2) || BOLD_OPEN.test(line)) break;
+    block.push(line);
+  }
+  return block;
+}
+function askedOf(test) {
+  if (test.threshold) {
+    const trimmed2 = test.threshold.trim();
+    if (trimmed2) return trimmed2;
+  }
+  const lines = test.body.split("\n");
+  for (let i2 = 0; i2 < lines.length; i2++) {
+    if (!lines[i2].includes("**")) continue;
+    const joined = paragraphAt(lines, i2).join(" ").replace(/\s+/g, " ");
+    const lead = PRECOMMIT_LEAD.exec(joined);
+    if (!lead) continue;
+    const label2 = lead[1] ?? lead[2] ?? "";
+    const inBold = label2.includes(":") ? label2.slice(label2.indexOf(":") + 1) : "";
+    const after = joined.slice(lead.index + lead[0].length);
+    const asked = `${inBold} ${after}`.replace(/\s+/g, " ").trim();
+    return asked || null;
+  }
+  return null;
+}
+var A_BOUND = /\d|[≥≤]|>=|<=|\b(at least|at most|no more than|no fewer than|fewer than|more than|majority|unanimous|exactly|zero|none|half)\b/i;
+var DEFERRING_VERBS = /* @__PURE__ */ new Set([
+  "fix",
+  "decide",
+  "choose",
+  "set",
+  "pick",
+  "agree",
+  "determine",
+  "establish",
+  "define",
+  "settle",
+  "select",
+  "nominate",
+  "specify"
+]);
+var NUM = String.raw`(?:[$£€]?\d[\d,.]*\s*%?|two thirds|three quarters|a third|a quarter|a half|half|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|majority)`;
+var FUZZ = String.raw`(?:\s+(?:about|around|roughly|approximately))?`;
+var BOUND_FORMS = [
+  // >= 2 · ≤ 5% · > 100
+  new RegExp(String.raw`(?:[<>]=?|[≥≤])\s*${NUM}`, "i"),
+  // at least 5 · no more than a third · up to 20 · at or below 5%
+  new RegExp(
+    String.raw`\b(?:at least|at most|no more than|no fewer than|no less than|fewer than|less than|more than|greater than|at or above|at or below|up to|under|over|above|below|exactly|a minimum of|a maximum of|minimum of|maximum of)${FUZZ}\s+(?:the\s+)?${NUM}`,
+    "i"
+  ),
+  // 5 or more · a third or fewer · 90% or better
+  new RegExp(String.raw`${NUM}\s+(?:or more|or fewer|or less|or better|or worse|or higher|or lower|and above|and up)\b`, "i"),
+  // 10 of 15 · 5 out of 20 · 3 in 4
+  new RegExp(String.raw`${NUM}\s+(?:of|out of|in)\s+(?:the\s+)?${NUM}`, "i"),
+  // between 5 and 10
+  new RegExp(String.raw`\bbetween\s+${NUM}\s+and\s+${NUM}`, "i"),
+  // zero crashes · 0 hits · none at all · unanimous
+  /\b(?:zero|none|nothing|unanimous)\b/i,
+  new RegExp("(?<![\\d.])0\\s+\\p{L}", "u")
+];
+function parseThresholdField(value) {
+  const trimmed2 = value.trim();
+  if (!trimmed2) return { bound: false, reason: "it is empty" };
+  if (/\n/.test(trimmed2)) {
+    return { bound: false, reason: "it is wrapped over more than one line, which is what a pasted paragraph looks like and what a bar does not" };
+  }
+  const bar = BOUND_FORMS.reduce((found, form) => found ?? (form.exec(trimmed2)?.[0].trim() ?? null), null);
+  if (bar === null) {
+    return {
+      bound: false,
+      reason: 'nothing in it fixes a bar \u2014 a threshold needs a comparator and the number it commits to, next to each other ("at least 5 of 20", ">= 2", "zero")'
+    };
+  }
+  if (!A_BOUND.test(trimmed2)) {
+    return { bound: false, reason: `"${bar}" reads as a bar here, but \`ost-agent debt\` would still count the test unfixed \u2014 two readers of one threshold must not disagree` };
+  }
+  return { bound: true, bar };
+}
+function thresholdKindOf(test) {
+  const asked = askedOf(test);
+  if (asked === null) return "absent";
+  if (A_BOUND.test(asked)) return "bound";
+  const opener = asked.replace(/^[^\p{L}]+/u, "").split(/[^\p{L}']+/u)[0]?.toLowerCase() ?? "";
+  return DEFERRING_VERBS.has(opener) ? "instruction" : "prose";
+}
+function computeUnfixedThresholds(tree) {
+  const readings = tree.filter((n) => n.layer === "AssumptionTest").map((t2) => ({ title: t2.title, kind: thresholdKindOf(t2), asked: askedOf(t2) }));
+  const count2 = (k2) => readings.filter((r2) => r2.kind === k2).length;
+  return {
+    unfixed: readings.filter((r2) => r2.kind === "instruction" || r2.kind === "absent"),
+    totals: {
+      tests: readings.length,
+      bound: count2("bound"),
+      instruction: count2("instruction"),
+      prose: count2("prose"),
+      absent: count2("absent")
+    }
+  };
+}
+function uncoveredStatementsOf(test) {
+  return entriesUnder(test.body, UNCOVERED_HEADING);
+}
+function computeCoveragePairs(tree) {
+  return tree.filter((n) => n.layer === "AssumptionTest").filter((t2) => {
+    const c3 = coverageOf(t2);
+    return c3.claimed > 0 && c3.unbounded === 0;
+  }).map((t2) => ({ title: t2.title, asked: askedOf(t2), uncovered: uncoveredStatementsOf(t2) }));
+}
+function computeCoverageDebt(tree) {
+  const tests = tree.filter((n) => n.layer === "AssumptionTest").map((t2) => ({ title: t2.title, ...coverageOf(t2) }));
+  const withResults = tests.filter((t2) => t2.claimed > 0);
+  const gaps = withResults.filter((t2) => t2.unbounded > 0);
+  return {
+    gaps,
+    totals: {
+      withResults: withResults.length,
+      bounded: withResults.length - gaps.length,
+      unbounded: gaps.length
+    }
+  };
 }
 
 // src/processes/tree.ts
@@ -34591,18 +34969,56 @@ function testsUnderSolution(solution, index) {
 }
 
 // src/eval/evidence-debt.ts
+function barOf(test) {
+  return thresholdKindOf(test) === "bound" ? askedOf(test) : null;
+}
+function basisOf(entry) {
+  if (!entry.reading || entry.weighed.length === 0) return "asserted";
+  if (!entry.bar) return "unbarred";
+  if (entry.verdict === "inconclusive") return "reasoned";
+  const cmp = compareReading(entry.bar, entry.reading);
+  if (cmp === "unknown") return "reasoned";
+  const agrees = entry.verdict === "supported" && cmp === "meets" || entry.verdict === "refuted" && cmp === "misses";
+  return agrees ? "checked" : "contradicted";
+}
+var isStrong = (b2) => b2 === "checked" || b2 === "reasoned";
+var showsBasis = (b2) => isStrong(b2) || b2 === "unbarred";
+function isLive(entry, test) {
+  if (!isCurrent(entry, test)) return false;
+  if (entry.bar && entry.bar !== barOf(test)) return false;
+  return true;
+}
+function answerOf(test) {
+  const live = readVerdicts(test).entries.filter((e) => isLive(e, test)).map((e) => ({ ...e, basis: basisOf(e) })).filter((e) => e.basis !== "contradicted");
+  const pick3 = (source, ok) => {
+    const xs = live.filter((e) => e.source === source && ok(e.basis));
+    return xs.length ? xs[xs.length - 1] : null;
+  };
+  return pick3("person", isStrong) ?? pick3("agent", isStrong) ?? pick3("person", (b2) => b2 === "unbarred") ?? pick3("person", () => true) ?? pick3("agent", () => true);
+}
 function hasRecordedResult(test) {
   if (test.status === "validated" && promotionRecorded(test)) return true;
-  return currentVerdict(test)?.source === "person";
+  return readVerdicts(test).entries.some((e) => e.source === "person" && isLive(e, test) && showsBasis(basisOf(e)));
 }
 function hasVerdict(test) {
-  return hasRecordedResult(test) || currentVerdict(test) !== null;
+  if (test.status === "validated" && promotionRecorded(test)) return true;
+  return answerOf(test) !== null;
 }
 function answeredByJudgementOnly(test) {
-  return !hasRecordedResult(test) && currentVerdict(test)?.source === "agent";
+  if (hasRecordedResult(test)) return false;
+  const a = answerOf(test);
+  return a !== null && a.source === "agent" && isStrong(a.basis);
 }
 function needsReconsidering(test) {
-  return !hasRecordedResult(test) && staleVerdicts(test).length > 0;
+  if (hasVerdict(test)) return false;
+  return readVerdicts(test).entries.some((e) => !isLive(e, test));
+}
+function needsGrounding(test) {
+  if (test.status === "validated" && promotionRecorded(test)) return false;
+  const a = answerOf(test);
+  if (a) return !isStrong(a.basis);
+  const live = readVerdicts(test).entries.filter((e) => isLive(e, test));
+  return live.some((e) => basisOf(e) === "contradicted");
 }
 function computeEvidenceDebt(tree) {
   const index = byTitle([...tree]);
@@ -34637,6 +35053,14 @@ function gateSolution(tree, title, opts = {}) {
   }
   const debt = computeEvidenceDebt(tree).solutions.find((s) => titlesMatch(s.title, title));
   const reconsider = debt.toReconsider.length ? ` ${debt.toReconsider.length} test(s) have verdicts new evidence overtook and must be reconsidered: ${debt.toReconsider.join("; ")}.` : "";
+  const open2 = openStandings(tree).find((o2) => titlesMatch(o2.title, solution.title));
+  if (open2) {
+    return {
+      cleared: false,
+      reason: `"${title}" has ${open2.contrary.length} refuted or inconclusive result(s) beneath it (${open2.reviewed ? `${open2.reviewed} at its last review` : "never reviewed"}) \u2014 review its standing with \`ost_review_standing\` (keep, revise or drop), weighing each: ${open2.contrary.join("; ")}.`,
+      debt
+    };
+  }
   if (debt.state === "tested") {
     return { cleared: true, reason: `${debt.testsRun} of ${debt.testsProposed} assumption test(s) recorded a result`, debt };
   }
@@ -34952,7 +35376,7 @@ function M(e) {
     value: e.slice(t2 + 1)
   };
 }
-function N(e) {
+function N2(e) {
   for (const { name: t2 } of U(e, "task"))
     switch (t2) {
       case "--global":
@@ -34991,7 +35415,7 @@ function L(e, t2, n) {
   };
   return e === "config" && $(
     o2,
-    N(t2),
+    N2(t2),
     F(t2, n)
   ), o2;
 }
@@ -35503,8 +35927,8 @@ function asNumber(source, onNaN = 0) {
   if (source == null) {
     return onNaN;
   }
-  const num = parseInt(source, 10);
-  return Number.isNaN(num) ? onNaN : num;
+  const num2 = parseInt(source, 10);
+  return Number.isNaN(num2) ? onNaN : num2;
 }
 function prefixedArray(input, prefix) {
   const output = [];
@@ -41167,6 +41591,45 @@ ${section.trim()}`;
     return moved;
   }
   /**
+   * Sharpen a test into a checkable claim: its claim, how it is measured, and a
+   * fixed bar. The bar goes in the `threshold` field (validated by the caller as
+   * a real bar), the claim and measure under `## Criteria`, and the change into
+   * `## History` with its reason.
+   *
+   * Moving the bar after verdicts exist is allowed — a vague claim made precise
+   * is the point — but it never keeps an old answer: verdicts given against the
+   * earlier bar stop counting (`isLive` compares the bar a verdict names with the
+   * test's), and the test's evidence version moves too, so a verdict that named
+   * no bar is reopened as well.
+   */
+  sharpenTest(title, s) {
+    for (const [what, v] of [["claim", s.claim], ["measure", s.measure], ["threshold", s.threshold]]) {
+      assertWritableContent(`the ${what} of "${title}"`, v);
+      if (!v.trim() || /\n/.test(v.trim())) throw new Error(`the ${what} must be one non-empty line`);
+    }
+    assertWritableNote(`the reason "${title}" was sharpened`, s.why);
+    const node2 = this.read(title);
+    if (node2.layer !== "AssumptionTest") {
+      throw new Error(`"${title}" is a ${node2.layer} \u2014 only an AssumptionTest carries a bar`);
+    }
+    const prev = node2.threshold?.trim() || "(none)";
+    const hadVerdicts = /^##\s+(Results|Judgements)\b/im.test(node2.body);
+    node2.threshold = s.threshold.trim();
+    const line = `- ${isoToday()} claim: ${s.claim.trim()} \u2014 measured by: ${s.measure.trim()} \u2014 bar: ${s.threshold.trim()}`;
+    node2.body = appendUnderHeading(node2.body, "## Criteria", line);
+    node2.body = appendUnderHeading(
+      node2.body,
+      "## History",
+      `- ${isoToday()} threshold: ${prev} \u2192 ${s.threshold.trim()} \u2014 ${s.why.trim()}`
+    );
+    this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node2, "machine")));
+    if (hadVerdicts && prev !== s.threshold.trim()) {
+      this.reopenTests([node2.title], `the bar moved from "${prev}" to "${s.threshold.trim()}"`);
+      return { line, reopened: true };
+    }
+    return { line, reopened: false };
+  }
+  /**
    * Attach a piece of evidence to an assumption or a test, after the fact, and
    * reopen every verdict it bears on.
    *
@@ -42057,8 +42520,9 @@ var OST_RULESET = {
     "Keep each test small and fast, with a success threshold pre-committed before running.",
     "Use assumption-test results as comparative evidence to choose among solutions, not as a yes/no verdict on one idea.",
     "The agent may propose test designs but must never run tests or record a person's result; humans run tests with real customers/data, and `ost-agent result` is theirs.",
-    "A test is answered by evidence of any kind \u2014 a command's exit code, interview notes, a survey export, a number someone read off a dashboard. Where the evidence a test needs is in the tree, read it against the test's threshold and record YOUR verdict with `ost_judge_test`: supported, refuted, or inconclusive when it cannot settle it, with your reasoning and every piece of evidence you weighed. It is written under `## Judgements` as the agent's, never as a person's. A person's result on the same test outranks it, and it opens a build gate only where the operator's ost.config.yaml allows (`evidence.agentJudgementsClearGate`). Never judge on evidence you did not read.",
+    "A test is answered by evidence of any kind \u2014 a command's exit code, interview notes, a survey export, a number someone read off a dashboard. Criteria come first: a test needs a fixed bar (its threshold \u2014 a comparator next to a number, 'at least 6 of 10') before anyone's verdict counts, so when a test is loose \u2014 a feeling, a chat, 'parents liked it' \u2014 turn it into a claim, a measure and a bar with `ost_sharpen_test`, before judging. Moving a bar later reopens every verdict judged against the old one. Where the evidence a test needs is in the tree, read it against the bar and record YOUR verdict with `ost_judge_test`: supported, refuted, or inconclusive when it cannot settle it, with the READING (what the evidence measures, in the bar's terms), your reasoning and every piece of evidence you weighed. Where the reading and the bar are plain quantities the comparison is checked by arithmetic, and a verdict that contradicts it is refused. A verdict, a person's included, that states no reading, cites no evidence, or contradicts its own reading waits in `ost_next_work`'s `verdictsToGround` and blocks `done` until it is grounded. It is written under `## Judgements` as the agent's, never as a person's. A person's result on the same test outranks it, and it opens a build gate only where the operator's ost.config.yaml allows (`evidence.agentJudgementsClearGate`). Never judge on evidence you did not read.",
     "When evidence arrives that bears on an existing assumption or test \u2014 supporting or contradicting it \u2014 attach it with `ost_add_evidence`. That raises the test's evidence version and REOPENS every verdict resting on it, a person's included: a verdict names the version it was given against, and one older than the test's current version stops counting until it is reconsidered. The tests waiting are listed in `ost_next_work`'s `verdictsToReconsider`, which blocks `done`. Reconsider each by reading everything it now rests on and judging again; never restate the old verdict without reading what changed.",
+    "Back off a decision when small contrary results pile up beneath it. When two or more tests anywhere beneath an Opportunity, Solution or Assumption answer `refuted` or `inconclusive`, more than its last review saw, its standing is open: it is listed in `ost_next_work`'s `standingToReconsider`, which blocks `done`, and a Solution in that state does not clear its build gate. Review it with `ost_review_standing` \u2014 keep, revise or drop \u2014 naming every contrary result beneath it; the review is refused if one is missing. Each result may be minor on its own; judge them together against what the node claims. The next contrary result beneath reopens the question.",
     "Ask of every assumption, before reaching for an interview: could the repository answer this? A feasibility assumption about code \u2014 whether a guard refuses, whether a path resolves, whether an exit code is what the node claims \u2014 is settled by a spec file in minutes and does not need anybody's afternoon. Reaching for a customer study when the answer is on disk spends the scarcest resource in the process on a question that was never about customers.",
     "Every test must name one of two things: an `instrument` \u2014 a single spec-file command whose exit code answers it \u2014 or the person who is irreducibly the measurement. Either one covers its solution: coverage is evidence-agnostic, so a goal that has nothing to do with code is covered by tests people answer. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
     "Go back and re-write the tests that were written before this rule. A test with a threshold and no runnable form is not finished work, it is debt, and `ost_set_instrument` is how it gets paid: read the test's own threshold and write the command that would settle it. This is giving an existing question a runnable form, not inventing a new question, so the test keeps its identity and its history.",
@@ -42337,6 +42801,12 @@ var OST_RULESET = {
     // agent's, a person's outranks it, and the build gate ignores it unless the
     // operator opts in. Adding evidence reopens every verdict resting on it.
     { "name": "ost_judge_test", "grant": true },
+    // The formalization step: a loose learning becomes a claim with a measure and
+    // a bar, before any verdict. Moving a bar reopens what was judged against it.
+    { "name": "ost_sharpen_test", "grant": true },
+    // The backtrack path: contrary results piling up beneath a node reopen its
+    // standing, and the review must weigh every one of them.
+    { "name": "ost_review_standing", "grant": true },
     { "name": "ost_add_evidence", "grant": true }
   ]
 };
@@ -46639,144 +47109,6 @@ Do NOT get past this by declaring \`humansRequired\` on a test a spec would sett
 The allowance opens by ${ration.perResult} for each result recorded, and recording one is a person's \`ost-agent result\` \u2014 it is not on this surface and never will be. Until then, spend the pass on work that does not need a command: map evidence, ideate against under-served opportunities, or annotate what you would have instrumented so the next pass finds it.${doNotLaunder}`;
 }
 
-// src/eval/coverage.ts
-function countEntriesUnder(body, heading) {
-  return entriesUnder(body, heading).length;
-}
-function coverageOf(test) {
-  const results = countEntriesUnder(test.body, RESULTS_HEADING) + countEntriesUnder(test.body, JUDGEMENTS_HEADING);
-  const claimed = results > 0 ? results : hasRecordedResult(test) ? 1 : 0;
-  const stated = countEntriesUnder(test.body, UNCOVERED_HEADING);
-  return { claimed, stated, unbounded: Math.max(0, claimed - stated) };
-}
-var PRECOMMIT_LEAD = /^\s*\*\*([^*]*pre-commit[^*]*)\*\*[:.]?\s*|(?<=\s)\*\*(?=\S)([^*]*pre-commit[^*]*)(?:[:.]\*\*|\*\*[:.])\s*/i;
-var BOLD_OPEN = /^\s*\*\*/;
-function paragraphAt(lines, start) {
-  const block = [lines[start]];
-  for (const line of lines.slice(start + 1)) {
-    const trimmed2 = line.trim();
-    if (!trimmed2 || /^#{1,6}\s/.test(trimmed2) || BOLD_OPEN.test(line)) break;
-    block.push(line);
-  }
-  return block;
-}
-function askedOf(test) {
-  if (test.threshold) {
-    const trimmed2 = test.threshold.trim();
-    if (trimmed2) return trimmed2;
-  }
-  const lines = test.body.split("\n");
-  for (let i2 = 0; i2 < lines.length; i2++) {
-    if (!lines[i2].includes("**")) continue;
-    const joined = paragraphAt(lines, i2).join(" ").replace(/\s+/g, " ");
-    const lead = PRECOMMIT_LEAD.exec(joined);
-    if (!lead) continue;
-    const label2 = lead[1] ?? lead[2] ?? "";
-    const inBold = label2.includes(":") ? label2.slice(label2.indexOf(":") + 1) : "";
-    const after = joined.slice(lead.index + lead[0].length);
-    const asked = `${inBold} ${after}`.replace(/\s+/g, " ").trim();
-    return asked || null;
-  }
-  return null;
-}
-var A_BOUND = /\d|[≥≤]|>=|<=|\b(at least|at most|no more than|no fewer than|fewer than|more than|majority|unanimous|exactly|zero|none|half)\b/i;
-var DEFERRING_VERBS = /* @__PURE__ */ new Set([
-  "fix",
-  "decide",
-  "choose",
-  "set",
-  "pick",
-  "agree",
-  "determine",
-  "establish",
-  "define",
-  "settle",
-  "select",
-  "nominate",
-  "specify"
-]);
-var NUM = String.raw`(?:[$£€]?\d[\d,.]*\s*%?|two thirds|three quarters|a third|a quarter|a half|half|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|dozen|majority)`;
-var FUZZ = String.raw`(?:\s+(?:about|around|roughly|approximately))?`;
-var BOUND_FORMS = [
-  // >= 2 · ≤ 5% · > 100
-  new RegExp(String.raw`(?:[<>]=?|[≥≤])\s*${NUM}`, "i"),
-  // at least 5 · no more than a third · up to 20 · at or below 5%
-  new RegExp(
-    String.raw`\b(?:at least|at most|no more than|no fewer than|no less than|fewer than|less than|more than|greater than|at or above|at or below|up to|under|over|above|below|exactly|a minimum of|a maximum of|minimum of|maximum of)${FUZZ}\s+(?:the\s+)?${NUM}`,
-    "i"
-  ),
-  // 5 or more · a third or fewer · 90% or better
-  new RegExp(String.raw`${NUM}\s+(?:or more|or fewer|or less|or better|or worse|or higher|or lower|and above|and up)\b`, "i"),
-  // 10 of 15 · 5 out of 20 · 3 in 4
-  new RegExp(String.raw`${NUM}\s+(?:of|out of|in)\s+(?:the\s+)?${NUM}`, "i"),
-  // between 5 and 10
-  new RegExp(String.raw`\bbetween\s+${NUM}\s+and\s+${NUM}`, "i"),
-  // zero crashes · 0 hits · none at all · unanimous
-  /\b(?:zero|none|nothing|unanimous)\b/i,
-  new RegExp("(?<![\\d.])0\\s+\\p{L}", "u")
-];
-function parseThresholdField(value) {
-  const trimmed2 = value.trim();
-  if (!trimmed2) return { bound: false, reason: "it is empty" };
-  if (/\n/.test(trimmed2)) {
-    return { bound: false, reason: "it is wrapped over more than one line, which is what a pasted paragraph looks like and what a bar does not" };
-  }
-  const bar = BOUND_FORMS.reduce((found, form) => found ?? (form.exec(trimmed2)?.[0].trim() ?? null), null);
-  if (bar === null) {
-    return {
-      bound: false,
-      reason: 'nothing in it fixes a bar \u2014 a threshold needs a comparator and the number it commits to, next to each other ("at least 5 of 20", ">= 2", "zero")'
-    };
-  }
-  if (!A_BOUND.test(trimmed2)) {
-    return { bound: false, reason: `"${bar}" reads as a bar here, but \`ost-agent debt\` would still count the test unfixed \u2014 two readers of one threshold must not disagree` };
-  }
-  return { bound: true, bar };
-}
-function thresholdKindOf(test) {
-  const asked = askedOf(test);
-  if (asked === null) return "absent";
-  if (A_BOUND.test(asked)) return "bound";
-  const opener = asked.replace(/^[^\p{L}]+/u, "").split(/[^\p{L}']+/u)[0]?.toLowerCase() ?? "";
-  return DEFERRING_VERBS.has(opener) ? "instruction" : "prose";
-}
-function computeUnfixedThresholds(tree) {
-  const readings = tree.filter((n) => n.layer === "AssumptionTest").map((t2) => ({ title: t2.title, kind: thresholdKindOf(t2), asked: askedOf(t2) }));
-  const count2 = (k2) => readings.filter((r2) => r2.kind === k2).length;
-  return {
-    unfixed: readings.filter((r2) => r2.kind === "instruction" || r2.kind === "absent"),
-    totals: {
-      tests: readings.length,
-      bound: count2("bound"),
-      instruction: count2("instruction"),
-      prose: count2("prose"),
-      absent: count2("absent")
-    }
-  };
-}
-function uncoveredStatementsOf(test) {
-  return entriesUnder(test.body, UNCOVERED_HEADING);
-}
-function computeCoveragePairs(tree) {
-  return tree.filter((n) => n.layer === "AssumptionTest").filter((t2) => {
-    const c3 = coverageOf(t2);
-    return c3.claimed > 0 && c3.unbounded === 0;
-  }).map((t2) => ({ title: t2.title, asked: askedOf(t2), uncovered: uncoveredStatementsOf(t2) }));
-}
-function computeCoverageDebt(tree) {
-  const tests = tree.filter((n) => n.layer === "AssumptionTest").map((t2) => ({ title: t2.title, ...coverageOf(t2) }));
-  const withResults = tests.filter((t2) => t2.claimed > 0);
-  const gaps = withResults.filter((t2) => t2.unbounded > 0);
-  return {
-    gaps,
-    totals: {
-      withResults: withResults.length,
-      bounded: withResults.length - gaps.length,
-      unbounded: gaps.length
-    }
-  };
-}
-
 // src/ost/sweep.ts
 import fs29 from "node:fs";
 import path29 from "node:path";
@@ -49453,7 +49785,11 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
   const outstandingAsks = capList(allOutstandingAsks, "outstandingAsks", truncated, listLimit);
   const allVerdictsToReconsider = tree.filter((t2) => t2.layer === "AssumptionTest" && needsReconsidering(t2)).map((t2) => t2.title);
   const verdictsToReconsider = capList(allVerdictsToReconsider, "verdictsToReconsider", truncated, listLimit);
-  const done = allVerdictsToReconsider.length === 0 && scopedUnmappedEvidence.length === 0 && scopedUnderserved.length === 0 && scopedMissingAssumptions.length === 0 && allSolutionsMissingInstruments.length === 0 && hygiene.total === 0;
+  const allVerdictsToGround = tree.filter((t2) => t2.layer === "AssumptionTest" && needsGrounding(t2)).map((t2) => t2.title);
+  const verdictsToGround = capList(allVerdictsToGround, "verdictsToGround", truncated, listLimit);
+  const allStandingToReconsider = openStandings(tree).map((o2) => o2.title);
+  const standingToReconsider = capList(allStandingToReconsider, "standingToReconsider", truncated, listLimit);
+  const done = allVerdictsToReconsider.length === 0 && allVerdictsToGround.length === 0 && allStandingToReconsider.length === 0 && scopedUnmappedEvidence.length === 0 && scopedUnderserved.length === 0 && scopedMissingAssumptions.length === 0 && allSolutionsMissingInstruments.length === 0 && hygiene.total === 0;
   const parts = [];
   if (scopedUnmappedEvidence.length) parts.push(`${scopedUnmappedEvidence.length} unmapped evidence item(s) \u2192 map into #Opportunity nodes`);
   if (scopedUnderserved.length)
@@ -49468,6 +49804,14 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
   if (allVerdictsToReconsider.length)
     parts.push(
       `${allVerdictsToReconsider.length} test(s) whose verdicts new evidence overtook \u2192 reconsider each with \`ost_judge_test\` against all the evidence it now rests on`
+    );
+  if (allVerdictsToGround.length)
+    parts.push(
+      `${allVerdictsToGround.length} test(s) answered only by a verdict that does not show its basis \u2192 give each a bar with \`ost_sharpen_test\` if it has none, then state the reading against it from the evidence with \`ost_judge_test\``
+    );
+  if (allStandingToReconsider.length)
+    parts.push(
+      `${allStandingToReconsider.length} node(s) with refuted or inconclusive results piling up beneath them \u2192 review each one's standing with \`ost_review_standing\` (keep, revise or drop), weighing every contrary result`
     );
   if (hygiene.total) parts.push(`${hygiene.total} hygiene issue(s) \u2192 annotate (never delete)`);
   if (scopedOpenUnknowns.length)
@@ -49522,6 +49866,8 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
     solutionsMissingAssumptions,
     solutionsMissingInstruments: solutionsMissingInstrumentsList,
     verdictsToReconsider,
+    verdictsToGround,
+    standingToReconsider,
     solutionsAwaitingObservation: solutionsAwaitingObservationList,
     assumptionWork,
     outstandingAsks,
@@ -49759,6 +50105,12 @@ var ALLOWED_TOOL_NAMES = [
   // `ost_add_evidence` is restrictive only: it attaches evidence after the fact
   // and REOPENS the verdicts resting on it, which can close a gate, never open one.
   "ost_judge_test",
+  // Sharpening fixes a test's claim, measure and bar before anyone judges it —
+  // the formalization step (operator, 2026-12-28: a bare verdict is opinion).
+  // Restrictive in effect: a moved bar reopens every verdict given against the
+  // old one, so it can close a gate and never open one.
+  "ost_sharpen_test",
+  "ost_review_standing",
   "ost_add_evidence",
   "ost_annotate",
   // The three that walked back append-only, granted together because they answer
@@ -51346,13 +51698,20 @@ function recordResult(vaultDir, filing) {
     if (!isRung(filing.evidence)) throw new Error(`"${filing.evidence}" is not on the believability ladder`);
     vault.setEvidence(filing.test, filing.evidence, `result recorded by ${by}`);
   }
-  const version2 = vault.read(filing.test).evidenceVersion ?? 0;
+  const current = vault.read(filing.test);
+  const version2 = current.evidenceVersion ?? 0;
+  const bar = barOf(current);
+  const reading2 = (filing.reading ?? "").trim();
+  const cites = (filing.cites ?? []).map((c3) => c3.trim().replace(/[;\[\]]/g, ",")).filter(Boolean);
   const line = `- ${formatVerdictLine({
     source: "person",
     on,
     verdict: filing.verdict,
     by,
     note,
+    ...reading2 ? { reading: reading2 } : {},
+    ...reading2 && bar ? { bar } : {},
+    weighed: cites,
     ...version2 > 0 ? { evidenceVersion: version2 } : {}
   })}`;
   vault.appendUnderSection(filing.test, RESULTS_HEADING, line, "human");
@@ -51386,6 +51745,24 @@ function recordJudgement(vaultDir, filing) {
   if (node2.layer !== "AssumptionTest") {
     throw new Error(`"${filing.test}" is a ${node2.layer} \u2014 a verdict answers an AssumptionTest`);
   }
+  const bar = barOf(node2);
+  if (!bar) {
+    throw new Error(
+      `refusing to judge "${filing.test}": it has no fixed bar to pass or fail against. Give it one first with \`ost_sharpen_test\` \u2014 the claim, how it is measured, and the bar \u2014 then judge the evidence against it.`
+    );
+  }
+  const reading2 = (filing.reading ?? "").trim();
+  if (!reading2) {
+    throw new Error(
+      `a judgement needs its reading \u2014 what the evidence measures, in the bar's terms (the bar is "${bar}"). A verdict without one cannot be checked against the bar.`
+    );
+  }
+  const cmp = compareReading(bar, reading2);
+  if (cmp === "meets" && filing.verdict === "refuted" || cmp === "misses" && filing.verdict === "supported") {
+    throw new Error(
+      `refusing to record "${filing.verdict}": the reading "${reading2}" ${cmp === "meets" ? "meets" : "misses"} the bar "${bar}". If the evidence leaves the question open for another reason, say inconclusive and why.`
+    );
+  }
   const on = filing.on ?? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   const version2 = node2.evidenceVersion ?? 0;
   const line = `- ${formatVerdictLine({
@@ -51394,6 +51771,8 @@ function recordJudgement(vaultDir, filing) {
     verdict: filing.verdict,
     by,
     note: reasoning,
+    reading: reading2,
+    bar,
     weighed,
     ...version2 > 0 ? { evidenceVersion: version2 } : {}
   })}`;
@@ -52137,7 +52516,7 @@ ${instruction}`;
     tool({
       name: "ost_judge_test",
       reversibility: "reversible",
-      description: "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on \u2014 any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. Read the test's threshold, read the evidence, and say whether the threshold is met: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again \u2014 so judge on what is in front of you, and prefer `inconclusive` to a guess.",
+      description: "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on \u2014 any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. The test must already have a fixed bar (its threshold); if it has none, give it one first with `ost_sharpen_test`. Read the bar, read the evidence, state the READING \u2014 what the evidence measures, in the bar's own terms ('7 of 10') \u2014 and say whether it meets the bar: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Where the reading and the bar are both plain quantities the comparison is checked by arithmetic, and a verdict that disagrees with it is refused. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again \u2014 so judge on what is in front of you, and prefer `inconclusive` to a guess.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -52148,6 +52527,10 @@ ${instruction}`;
             type: "string",
             description: "Why, in a few sentences: what the threshold asks, what the evidence shows, and how one meets or misses the other."
           },
+          reading: {
+            type: "string",
+            description: "What the evidence measures, in the bar's terms \u2014 e.g. '7 of 10', '19', '12%'."
+          },
           weighed: {
             type: "array",
             items: { type: "string" },
@@ -52155,19 +52538,87 @@ ${instruction}`;
           },
           uncovered: { type: "string", description: "What this evidence does NOT settle \u2014 the part of the threshold left open." }
         },
-        required: ["test", "verdict", "reasoning", "weighed", "uncovered"]
+        required: ["test", "verdict", "reasoning", "reading", "weighed", "uncovered"]
       },
       run: async (input) => {
         const line = recordJudgement(dir, {
           test: input.test,
           verdict: input.verdict,
           reasoning: input.reasoning,
+          reading: input.reading,
           weighed: input.weighed,
           uncovered: input.uncovered,
           by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`
         });
         return `judged "${input.test}": ${line}
 A person's result on this test, if one is recorded, outranks this judgement.`;
+      }
+    }),
+    tool({
+      name: "ost_sharpen_test",
+      reversibility: "reversible",
+      description: "Turn a loose learning into a testable claim: give an AssumptionTest an explicit CLAIM, the way it is MEASURED, and a fixed BAR it passes or fails against \u2014 'at least 6 of 10 parents name the teacher', '>= 20 clicks in a week', 'fewer than 3 support tickets'. A test needs a bar before anyone, you or a person, can give it a verdict that counts. Use it on a test whose threshold is prose or missing, and whenever evidence shows the old claim was too vague to be wrong. The bar must be one line with a comparator next to its number. If verdicts were already given against an earlier bar, they are REOPENED and must be reconsidered against the new one \u2014 moving the criteria never keeps an old answer \u2014 and the move is written into the test's History with your reason, for anyone to judge.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          test: { type: "string", description: "Title of the AssumptionTest to sharpen." },
+          claim: { type: "string", description: "The claim, stated so it could turn out false \u2014 one sentence." },
+          measure: { type: "string", description: "How it is measured: who or what is counted, where, over what period." },
+          threshold: { type: "string", description: "The bar, one line, a comparator next to its number: 'at least 6 of 10'." },
+          why: { type: "string", description: "Why the test needed sharpening \u2014 what was loose about it." }
+        },
+        required: ["test", "claim", "measure", "threshold", "why"]
+      },
+      run: async (input) => {
+        const reading2 = parseThresholdField(input.threshold);
+        if (!reading2.bound) {
+          throw new Error(`"${input.threshold}" is not a bar: ${reading2.reason}.`);
+        }
+        const { line, reopened } = ctx.vault.sharpenTest(input.test, {
+          claim: input.claim,
+          measure: input.measure,
+          threshold: input.threshold.trim(),
+          why: input.why
+        });
+        const tail2 = reopened ? "Verdicts given against the earlier bar were reopened: judge the evidence again against this one." : "No verdict had been given yet.";
+        return `sharpened "${input.test}": ${line}
+${tail2}`;
+      }
+    }),
+    tool({
+      name: "ost_review_standing",
+      reversibility: "reversible",
+      description: "Review whether an Opportunity, Solution or Assumption still deserves its place, once refuted or inconclusive results have piled up beneath it. `ost_next_work` lists such nodes in `standingToReconsider` (two or more contrary results anywhere beneath, more than the last review saw), and a Solution listed there does not clear its build gate. Read every contrary result beneath the node and what it rests on, then decide: `keep` (the contrary results do not touch what the node claims \u2014 say why), `revise` (the node is right in part; after recording this, change it with `ost_edit_node` or split it), or `drop` (the evidence has turned against it; the node is deferred, which takes its branch out of the counts above it). Name EVERY contrary result beneath the node in `weighed` \u2014 the review is refused if one is missing, because a review closes only what it weighed. The review records how many contrary results it saw, so the next one beneath reopens the question. Small results adding up is exactly how a large initiative should be reconsidered: do not wave them off one at a time.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          node: { type: "string", description: "Title of the Opportunity, Solution or Assumption under review." },
+          decision: { type: "string", enum: ["keep", "revise", "drop"], description: "keep, revise, or drop." },
+          reasoning: {
+            type: "string",
+            description: "Why, in a few sentences: what the node claims, what the contrary results show together, and why that leads to this decision."
+          },
+          weighed: {
+            type: "array",
+            items: { type: "string" },
+            description: "Every contrary result beneath the node, by test title, plus any other evidence you weighed."
+          }
+        },
+        required: ["node", "decision", "reasoning", "weighed"]
+      },
+      run: async (input) => {
+        const { line, contrary } = recordStandingReview(ctx.vault, {
+          node: input.node,
+          decision: input.decision,
+          reasoning: input.reasoning,
+          weighed: input.weighed,
+          by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`
+        }, ctx.vault.readTree());
+        const tail2 = input.decision === "drop" ? "The node is deferred: its branch no longer counts toward the nodes above it." : input.decision === "revise" ? "Now change the node so it says what the evidence supports." : `It reopens when a contrary result beyond these ${contrary.length} lands beneath it.`;
+        return `reviewed the standing of "${input.node}": ${line}
+${tail2}`;
       }
     }),
     tool({
@@ -53335,6 +53786,8 @@ var MCP_TOOL_NAMES = [
   "ost_set_instrument",
   "ost_flag_humans_required",
   "ost_judge_test",
+  "ost_sharpen_test",
+  "ost_review_standing",
   "ost_add_evidence",
   "ost_annotate",
   "ost_detach_nodes",
@@ -53402,6 +53855,8 @@ var PRIMARY_NODE_KEY = {
   ost_set_instrument: "test",
   ost_flag_humans_required: "test",
   ost_judge_test: "test",
+  ost_sharpen_test: "test",
+  ost_review_standing: "node",
   ost_add_evidence: "title",
   ost_set_evidence: "title",
   ost_annotate: "title",
@@ -53628,17 +54083,27 @@ function renderVaultRules() {
     "read off a dashboard. A solution is *covered* once one of its tests says how it will be answered: an `instrument`,",
     "the `humans-required` lane, or a verdict.",
     "",
+    "**Criteria come first.** A test's `threshold` is its bar: a comparator next to a number, fixed before the evidence",
+    "(`at least 6 of 10 parents name the teacher`). A loose test \u2014 a feeling, a chat \u2014 is sharpened into a claim, a measure",
+    "and a bar with the `ost_sharpen_test` tool (a line under `## Criteria`, and the change in `## History`). Moving a bar",
+    "reopens every verdict judged against the old one.",
+    "",
+    "**Every verdict shows its basis:** the `reading` (what the evidence measured, in the bar's terms), the `bar` it was",
+    "judged against, and the evidence `weighed`. Where reading and bar are both plain quantities the comparison is checked",
+    "by arithmetic. A verdict with no bar, no reading or no evidence, or whose reading contradicts it, does not open a",
+    "gate and is listed in `ost_next_work`'s `verdictsToGround` until it is grounded.",
+    "",
     `A verdict is one line, \`${VERDICTS.join("` | `")}\`, in this exact shape and nowhere else:`,
     "",
     "```",
     "## Results",
-    `- ${formatVerdictLine({ source: "person", on: "2026-12-28", verdict: "supported", by: "Dana", note: "8 of 10 parents named a teacher-run site" })}`,
+    `- ${formatVerdictLine({ source: "person", on: "2026-12-28", verdict: "supported", by: "Dana", note: "8 of 10 parents named a teacher-run site", reading: "8 of 10", bar: "at least 6 of 10", weighed: ["Dana's interview notes"] })}`,
     "## Judgements",
-    `- ${formatVerdictLine({ source: "agent", on: "2026-12-28", verdict: "inconclusive", by: "agent:attended", note: "the notes cover one school only", weighed: ["INBOX:2026-12-20-interviews.md"], evidenceVersion: 1 })}`,
+    `- ${formatVerdictLine({ source: "agent", on: "2026-12-28", verdict: "inconclusive", by: "agent:attended", note: "the notes cover one school only", reading: "4 of 6", bar: "at least 6 of 10", weighed: ["INBOX:2026-12-20-interviews.md"], evidenceVersion: 1 })}`,
     "```",
     "",
     "- `## Results` is a **person's** verdict, written by `ost-agent result`. It outranks the agent's:",
-    '  `ost-agent result "<test title>" -v supported -b "<who ran it>" -n "<what happened>" -u "<what it does not cover>"`',
+    '  `ost-agent result "<test title>" -v supported -r "<reading>" -c "<evidence>" -b "<who ran it>" -n "<what happened>" -u "<what it does not cover>"`',
     "- `## Judgements` is the **agent's** reasoned verdict, written by the `ost_judge_test` tool, naming the evidence it",
     "  weighed. It answers the test for coverage and done; it opens the build gate only if `ost.config.yaml` sets",
     "  `evidence.agentJudgementsClearGate: true`.",
@@ -53652,6 +54117,14 @@ function renderVaultRules() {
     "a person's included: a verdict names the version it saw (`evidence vN`), and one older than the test's current",
     "version stops counting. Reopened tests are listed in `ost_next_work`'s `verdictsToReconsider`, and the tree is not",
     "done until each is judged again against everything it now rests on. A changed `evidence` rung reopens the same way.",
+    "",
+    "## When contrary results pile up, a decision is reconsidered",
+    "",
+    "When two or more tests anywhere beneath an Opportunity, Solution or Assumption answer `refuted` or `inconclusive`,",
+    "more than its last review saw, its standing is open: it is listed in `ost_next_work`'s `standingToReconsider`, the",
+    "tree is not done, and a Solution in that state does not clear its build gate. The `ost_review_standing` tool records",
+    "a review under `## Standing` \u2014 `keep`, `revise` or `drop` (drop defers the node) \u2014 and must name every contrary result",
+    "beneath the node. The review records how many it saw, so the next contrary result reopens the question.",
     "",
     "## Sections only the tools write",
     "",
@@ -59220,6 +59693,8 @@ var PARTITIONED_LISTS = Object.freeze([
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
   "verdictsToReconsider",
+  "verdictsToGround",
+  "standingToReconsider",
   "solutionsAwaitingObservation",
   "assumptionWork",
   "outstandingAsks",
@@ -59241,6 +59716,8 @@ var DONE_BLOCKING_LISTS = Object.freeze([
   "solutionsMissingAssumptions",
   "solutionsMissingInstruments",
   "verdictsToReconsider",
+  "verdictsToGround",
+  "standingToReconsider",
   "hygieneIssues"
 ]);
 function partitionSweepByActor(work, tree) {
@@ -59303,6 +59780,24 @@ function partitionSweepByActor(work, tree) {
       "unattended",
       "ost_judge_test",
       "new evidence reopened its verdicts, and judging again against everything it now rests on is the pass's own work."
+    );
+  }
+  for (const title of work.verdictsToGround) {
+    push(
+      "verdictsToGround",
+      title,
+      "unattended",
+      "ost_judge_test",
+      "its answer shows no basis; fixing a bar (ost_sharpen_test) and stating the reading against it from the evidence is the pass's own work."
+    );
+  }
+  for (const title of work.standingToReconsider) {
+    push(
+      "standingToReconsider",
+      title,
+      "unattended",
+      "ost_review_standing",
+      "contrary results piled up beneath it; weighing them and deciding to keep, revise or drop it is reasoning the pass holds the tool for."
     );
   }
   for (const title of work.solutionsAwaitingObservation) {
@@ -64715,6 +65210,8 @@ var NODE_ARGUMENTS = Object.freeze({
   ost_set_instrument: ["test"],
   ost_flag_humans_required: ["test"],
   ost_judge_test: ["test"],
+  ost_sharpen_test: ["test"],
+  ost_review_standing: ["node"],
   ost_add_evidence: ["title"],
   ost_read_tree: ["title"]
 });
@@ -64724,7 +65221,9 @@ var SCANNED_CONTENT = Object.freeze({
   ost_set_status: ["note"],
   ost_set_instrument: ["why"],
   ost_flag_humans_required: ["why"],
-  ost_judge_test: ["reasoning", "uncovered"],
+  ost_judge_test: ["reasoning", "reading", "uncovered"],
+  ost_sharpen_test: ["claim", "measure", "threshold", "why"],
+  ost_review_standing: ["reasoning"],
   ost_add_evidence: ["evidence", "why"],
   ost_edit_node: ["prose", "why"],
   ost_merge_nodes: ["contribution", "why"]
@@ -66598,6 +67097,18 @@ var STOP_CONDITION = [
     field: "verdictsToReconsider",
     action: "reconsider each verdict new evidence overtook, with `ost_judge_test`",
     count: (w) => trueTotal(w, "verdictsToReconsider", w.verdictsToReconsider.length)
+  },
+  {
+    id: "verdicts-to-ground",
+    field: "verdictsToGround",
+    action: "give the test a bar with `ost_sharpen_test`, then state the reading against it with `ost_judge_test`",
+    count: (w) => trueTotal(w, "verdictsToGround", w.verdictsToGround.length)
+  },
+  {
+    id: "standing-to-reconsider",
+    field: "standingToReconsider",
+    action: "review the node's standing with `ost_review_standing`, weighing every contrary result beneath it",
+    count: (w) => trueTotal(w, "standingToReconsider", w.standingToReconsider.length)
   },
   {
     id: "hygiene-issues",
@@ -69501,9 +70012,9 @@ function readClaims(stateDir2) {
   return [...byKey.values()];
 }
 function liveClaims(stateDir2, now = Date.now()) {
-  return readClaims(stateDir2).filter((c3) => isLive(c3, now));
+  return readClaims(stateDir2).filter((c3) => isLive2(c3, now));
 }
-function isLive(claim, now) {
+function isLive2(claim, now) {
   if (claim.state !== "held") return false;
   const expires = Date.parse(claim.expiresAt);
   return Number.isFinite(expires) && now < expires;
@@ -69526,7 +70037,7 @@ function claimWork(stateDir2, opts) {
   }
   const identity = resolution.identity;
   const held2 = readClaims(stateDir2).find((c3) => c3.key === identity.key);
-  if (held2 && isLive(held2, now) && held2.session !== opts.session) {
+  if (held2 && isLive2(held2, now) && held2.session !== opts.session) {
     return {
       status: "already-claimed",
       held: held2,
@@ -69537,15 +70048,15 @@ function claimWork(stateDir2, opts) {
   const record2 = {
     key: identity.key,
     label: identity.label,
-    naming: held2 && isLive(held2, now) ? held2.naming : opts.naming,
+    naming: held2 && isLive2(held2, now) ? held2.naming : opts.naming,
     session: opts.session,
-    claimedAt: held2 && isLive(held2, now) ? held2.claimedAt : new Date(now).toISOString(),
+    claimedAt: held2 && isLive2(held2, now) ? held2.claimedAt : new Date(now).toISOString(),
     expiresAt: new Date(now + opts.ttlMs).toISOString(),
     briefingDigest: identity.briefingDigest,
     state: "held"
   };
   append2(stateDir2, record2);
-  return held2 && isLive(held2, now) ? { status: "held-by-self", held: record2, identity } : { status: "claimed", claim: record2, identity };
+  return held2 && isLive2(held2, now) ? { status: "held-by-self", held: record2, identity } : { status: "claimed", claim: record2, identity };
 }
 var CLAIM_EXIT = {
   /** The item is yours — freshly taken, or renewed because it already was. */
@@ -71593,6 +72104,8 @@ var SENSE_TOOLS = {
     "ost_set_instrument",
     "ost_flag_humans_required",
     "ost_judge_test",
+    "ost_sharpen_test",
+    "ost_review_standing",
     "ost_add_evidence",
     "ost_annotate",
     "ost_detach_nodes",
@@ -73383,7 +73896,10 @@ ${declared.ok ? "OK \u2014 " : "\u26A0 "}${describeVaultDeclaredLoad(declared)}`
 program2.command("result").description("record what happened when a human ran an assumption test (humans only \u2014 never the agent)").argument("<test>", "title of the AssumptionTest node that was run").requiredOption("-v, --verdict <verdict>", `one of: ${VERDICTS.join(", ")}`).requiredOption("-n, --note <text>", "what happened, in the runner's words").requiredOption("-b, --by <who>", "who ran it \u2014 a result with no name on it cannot be trusted").requiredOption(
   "-u, --uncovered <text>",
   "what this run does NOT cover \u2014 the part of the threshold it left untested"
-).option("-e, --evidence <rung>", `raise the test's rung to what the run produced (${BELIEVABILITY_LADDER.map((r2) => r2.id).join(", ")})`).option("--vault <dir>", VAULT_OPTION_HELP).action(
+).requiredOption(
+  "-r, --reading <text>",
+  `what was measured, in the bar's terms ("7 of 10") \u2014 with the cited evidence, what makes the result checkable`
+).requiredOption("-c, --cites <evidence>", "where the reading came from \u2014 notes, an export, an inbox id; several separated by ';'").option("-e, --evidence <rung>", `raise the test's rung to what the run produced (${BELIEVABILITY_LADDER.map((r2) => r2.id).join(", ")})`).option("--vault <dir>", VAULT_OPTION_HELP).action(
   (test, opts) => {
     const line = recordResult(opts.vault, {
       test,
@@ -73391,6 +73907,8 @@ program2.command("result").description("record what happened when a human ran an
       note: opts.note,
       by: opts.by,
       uncovered: opts.uncovered,
+      reading: opts.reading,
+      cites: opts.cites.split(";").map((c3) => c3.trim()).filter(Boolean),
       evidence: opts.evidence
     });
     console.log(`recorded on "${test}": ${line}`);

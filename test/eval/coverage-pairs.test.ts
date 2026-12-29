@@ -26,7 +26,7 @@ function node(title: string, body: string, extra: Partial<OstNode> = {}): OstNod
   return { title, layer: "AssumptionTest", tags: [], links: [], body, ...extra };
 }
 
-const RESULT = "## Results\n- 2026-07-25 **supported** (ran by Tanner) — 4 of 5 finished";
+const RESULT = "## Results\n- 2026-07-25 **supported** (ran by Tanner) — 4 of 5 finished [reading: as recorded] [weighed: the run's notes]";
 const UNCOVERED = `${UNCOVERED_HEADING}\n- 2026-07-25 (supported) — says nothing about returning users`;
 
 describe("askedOf — finding the threshold the node pre-committed to", () => {

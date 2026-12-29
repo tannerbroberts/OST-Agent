@@ -82,13 +82,14 @@ const judge = (verdict: "supported" | "refuted" | "inconclusive" = "supported") 
     test: TEST,
     verdict,
     reasoning: "7 of the 10 interview notes name a teacher-run site first",
+    reading: verdict === "refuted" ? "3 of 10" : "7 of 10",
     weighed: ["INBOX:2026-12-20-interviews.md"],
     uncovered: "parents outside one school",
   });
 
 describe("the verdict line is one shape, written and read by the same module", () => {
   test("a person's and the agent's lines round-trip", () => {
-    const person = "2026-12-28 **supported** (ran by Tanner) — 8 of 10 said yes";
+    const person = "2026-12-28 **supported** (ran by Tanner) — 8 of 10 said yes [reading: as recorded] [weighed: the run's notes]";
     expect(parseVerdictLine(person, "person")).toMatchObject({ verdict: "supported", by: "Tanner", source: "person" });
     const agent = formatVerdictLine({
       source: "agent",
@@ -125,13 +126,13 @@ describe("the agent judges; a person outranks", () => {
 
   test("a judgement must name the evidence it weighed", async () => {
     await expect(
-      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "seems right", weighed: [], uncovered: "x" }),
+      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "seems right", reading: "7 of 10", weighed: [], uncovered: "x" }),
     ).rejects.toThrow(/evidence it weighed/);
   });
 
   test("a person's result on the same test is the test's answer", async () => {
     await judge("supported");
-    recordResult(dir, { test: TEST, verdict: "refuted", note: "3 of 10", by: "Tanner", uncovered: "one school" });
+    recordResult(dir, { test: TEST, verdict: "refuted", reading: "as recorded", cites: ["the run's notes"], note: "3 of 10", by: "Tanner", uncovered: "one school" });
     const t = node(TEST);
     expect(currentVerdict(t)).toMatchObject({ source: "person", verdict: "refuted" });
     expect(hasRecordedResult(t)).toBe(true);
@@ -179,7 +180,7 @@ describe("new evidence forces reconsideration", () => {
   });
 
   test("a person's verdict is reopened too, and stops opening the gate until reconsidered", () => {
-    recordResult(dir, { test: TEST, verdict: "supported", note: "8 of 10", by: "Tanner", uncovered: "one school" });
+    recordResult(dir, { test: TEST, verdict: "supported", reading: "as recorded", cites: ["the run's notes"], note: "8 of 10", by: "Tanner", uncovered: "one school" });
     expect(gateSolution(v.readTree(), SOLUTION).cleared).toBe(true);
     v.addEvidence(TEST, "a survey of 200 parents", "a much larger sample");
     expect(gateSolution(v.readTree(), SOLUTION).cleared).toBe(false);
@@ -224,5 +225,62 @@ describe("a hand edit is not a verdict", () => {
     v.promoteToValidated(TEST, "Tanner", "the interviews held");
     expect(hasRecordedResult(node(TEST))).toBe(true);
     expect(checkInvariants(v.readTree()).map((x) => x.rule)).not.toContain("validated-without-promotion");
+  });
+});
+
+describe("criteria first, and every verdict shows its basis", () => {
+  const LOOSE = "Ask a few parents how they found the app";
+  beforeEach(() => {
+    v.createNode({ title: LOOSE, layer: "AssumptionTest", evidence: "assertion", lane: "humans-required", body: "Chat at pickup.", tags: [], links: [] });
+    v.linkNodes(BELIEF, LOOSE);
+  });
+
+  test("the agent cannot judge a test that has no bar; sharpening gives it one in the open", async () => {
+    const ask = { test: LOOSE, verdict: "supported", reasoning: "they liked it", reading: "4 of 5", weighed: ["INBOX:pickup.md"], uncovered: "one school" };
+    await expect(call("ost_judge_test", ask)).rejects.toThrow(/no fixed bar/);
+    const out = await call("ost_sharpen_test", {
+      test: LOOSE,
+      claim: "parents find the app through the teacher",
+      measure: "count parents who name the teacher as how they found it",
+      threshold: "at least 3 of 5",
+      why: "the loose chat had no pass mark",
+    });
+    expect(out).toMatch(/at least 3 of 5/);
+    expect(node(LOOSE).body).toMatch(/## Criteria/);
+    const line = await call("ost_judge_test", ask);
+    expect(line).toContain("[reading: 4 of 5]");
+    expect(line).toContain("[bar: at least 3 of 5]");
+  });
+
+  test("a judgement whose reading contradicts its verdict is refused, by arithmetic", async () => {
+    await expect(
+      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "close enough", reading: "4 of 10", weighed: ["INBOX:x.md"], uncovered: "u" }),
+    ).rejects.toThrow(/misses the bar/);
+  });
+
+  test("a person's bare say-so opens nothing until it is grounded", () => {
+    recordResult(dir, { test: LOOSE, verdict: "supported", note: "it's good", by: "Tanner", uncovered: "one school" });
+    const t = node(LOOSE);
+    expect(hasRecordedResult(t)).toBe(false);
+    expect(computeNextWork(v, dir, 1).verdictsToGround).toContain(LOOSE);
+  });
+
+  test("a person's verdict that contradicts its own reading waits to be grounded", () => {
+    recordResult(dir, { test: TEST, verdict: "supported", reading: "4 of 10", cites: ["the notes"], note: "looked fine", by: "Tanner", uncovered: "u" });
+    expect(computeNextWork(v, dir, 1).verdictsToGround).toContain(TEST);
+  });
+
+  test("moving the bar reopens the verdicts judged against the old one", async () => {
+    await judge();
+    expect(hasVerdict(node(TEST))).toBe(true);
+    await call("ost_sharpen_test", {
+      test: TEST,
+      claim: "most parents look where teachers share",
+      measure: "count interviews naming a teacher-run site first",
+      threshold: "at least 8 of 10",
+      why: "six of ten was too low to act on",
+    });
+    expect(hasVerdict(node(TEST))).toBe(false);
+    expect(computeNextWork(v, dir, 1).verdictsToReconsider).toContain(TEST);
   });
 });

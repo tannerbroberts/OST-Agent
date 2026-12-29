@@ -144,7 +144,7 @@ describe("what the ceiling still permits — a guard, not a wall", () => {
 
     // The heading travels as `appendUnderSection`'s argument — the position no
     // tool call reaches (B1). This is the human's `ost-agent result` path.
-    vault.appendUnderSection("Asm", RESULTS_HEADING, "- 2026-07-30 **supported** (ran by Tanner) — 6 of 20 paid");
+    vault.appendUnderSection("Asm", RESULTS_HEADING, "- 2026-07-30 **supported** (ran by Tanner) — 6 of 20 paid [reading: as recorded] [weighed: the run's notes]");
     await expect(call("ost_set_evidence", { title: "Tested", evidence: "money" })).resolves.toMatch(/set to money/);
   });
 

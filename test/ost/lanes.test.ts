@@ -53,7 +53,7 @@ describe("triageLanes", () => {
 
 describe("runnableByCompute — the safety boundary", () => {
   const tested = (title: string, extra: Partial<OstNode> = {}) =>
-    node(title, "AssumptionTest", [], { body: "## Results\n- 2026-01-01 **supported** (ran by X) — done", ...extra });
+    node(title, "AssumptionTest", [], { body: "## Results\n- 2026-01-01 **supported** (ran by X) — done [reading: as recorded] [weighed: the run's notes]", ...extra });
 
   test("an UNLABELLED test is never runnable, however cheap it looks", () => {
     const tree = [node("A", "AssumptionTest")];

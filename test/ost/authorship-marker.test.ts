@@ -123,7 +123,7 @@ describe("the marker survives an edit rather than resetting to the editor", () =
   test("a human's recorded result leaves the node reading mixed, never machine", () => {
     recordResult(dir, {
       test: TEST_TITLE,
-      verdict: "refuted",
+      verdict: "refuted", reading: "as recorded", cites: ["the run's notes"],
       by: "tanner",
       note: "ran it with five operators; four could not tell",
       uncovered: "only desktop operators, and only on one output",
@@ -283,7 +283,7 @@ describe("the rollup reports the human-written share", () => {
 
     recordResult(dir, {
       test: "A test",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       by: "tanner",
       note: "four of six pointed at the machine-selected lines",
       uncovered: "one output, one sitting",
@@ -306,7 +306,7 @@ describe("the rollup reports the human-written share", () => {
     // …and stops saying it as soon as the marker is doing work.
     recordResult(dir, {
       test: "A test",
-      verdict: "inconclusive",
+      verdict: "inconclusive", reading: "as recorded", cites: ["the run's notes"],
       by: "tanner",
       note: "a person's finding, in the tree",
       uncovered: "one sitting",

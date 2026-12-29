@@ -180,7 +180,7 @@ describe("ost_rank_source", () => {
     // Through the heading argument, not as body content — `## Results` is
     // reserved (`src/ost/headings.ts`) and a fixture that types it into a body
     // sets up a state no caller can produce.
-    ctx.vault.appendUnderSection("Invite copy A", RESULTS_HEADING, "- 2026-01-01 **supported** (ran by T) — replicated");
+    ctx.vault.appendUnderSection("Invite copy A", RESULTS_HEADING, "- 2026-01-01 **supported** (ran by T) — replicated [reading: as recorded] [weighed: the run's notes]");
     const rank = tool(ctx, "ost_rank_source");
     await rank.run({
       kind: "web",

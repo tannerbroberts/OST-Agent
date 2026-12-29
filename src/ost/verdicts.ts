@@ -42,8 +42,12 @@ export interface VerdictEntry {
   by: string;
   /** What happened (a person) or why (the agent). */
   note: string;
-  /** For a judgement: the evidence it weighed, as named in the line. */
+  /** The evidence the verdict rests on, as named in the line (`[weighed: …]`). */
   weighed: string[];
+  /** What was measured, in the line's own words (`[reading: 7 of 10]`). */
+  reading?: string;
+  /** The test's bar as it stood when the verdict was given (`[bar: at least 6 of 10]`). */
+  bar?: string;
   /**
    * The test's evidence version this verdict was given against, when the line
    * says. Absent on lines written before versions existed.
@@ -53,7 +57,8 @@ export interface VerdictEntry {
 
 const LINE =
   /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
-const WEIGHED = /\s\[weighed: ([^\]]+)\]$/;
+/** A trailing `[key: value]` — the structured parts of a verdict, read from the end. */
+const TRAILER = /\s\[(weighed|reading|bar): ([^\]]+)\]$/;
 
 /** Parse one list entry (without its leading `- `). Null when it is not a verdict line. */
 export function parseVerdictLine(entry: string, source: VerdictSource): VerdictEntry | null {
@@ -66,10 +71,13 @@ export function parseVerdictLine(entry: string, source: VerdictSource): VerdictE
   if ((verb === "ran") !== (source === "person")) return null;
   let note = rest.trim();
   let weighed: string[] = [];
-  const w = WEIGHED.exec(note);
-  if (w) {
-    weighed = w[1].split(";").map((s) => s.trim()).filter(Boolean);
-    note = note.slice(0, w.index).trim();
+  let reading: string | undefined;
+  let bar: string | undefined;
+  for (let t = TRAILER.exec(note); t; t = TRAILER.exec(note)) {
+    if (t[1] === "weighed") weighed = t[2].split(";").map((x) => x.trim()).filter(Boolean);
+    else if (t[1] === "reading") reading = t[2].trim();
+    else bar = t[2].trim();
+    note = note.slice(0, t.index).trim();
   }
   if (!note || !by.trim()) return null;
   if (source === "agent" && weighed.length === 0) return null;
@@ -80,6 +88,8 @@ export function parseVerdictLine(entry: string, source: VerdictSource): VerdictE
     by: by.trim(),
     note,
     weighed,
+    ...(reading ? { reading } : {}),
+    ...(bar ? { bar } : {}),
     ...(version !== undefined ? { evidenceVersion: Number(version) } : {}),
   };
 }
@@ -88,8 +98,11 @@ export function parseVerdictLine(entry: string, source: VerdictSource): VerdictE
 export function formatVerdictLine(v: Omit<VerdictEntry, "weighed"> & { weighed?: readonly string[] }): string {
   const verb = v.source === "person" ? "ran" : "judged";
   const version = v.evidenceVersion !== undefined ? `, evidence v${v.evidenceVersion}` : "";
-  const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.join("; ")}]` : "";
-  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version}) — ${v.note}${weighed}`;
+  const clean = (x: string) => x.replace(/[\[\]\n]/g, " ").replace(/\s+/g, " ").trim();
+  const reading = v.reading ? ` [reading: ${clean(v.reading)}]` : "";
+  const bar = v.bar ? ` [bar: ${clean(v.bar)}]` : "";
+  const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.map(clean).join("; ")}]` : "";
+  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version}) — ${v.note}${reading}${bar}${weighed}`;
 }
 
 export interface VerdictRecord {

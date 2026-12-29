@@ -152,7 +152,7 @@ const CLEARED_BELIEF = "Players would open a digest email";
  * `appendUnderSection`, which takes the heading as its own argument — the human's
  * path, and the only one B1 leaves open (`src/ost/vault.ts:343`).
  */
-const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested";
+const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested [reading: as recorded] [weighed: the run's notes]";
 
 interface Fixture {
   dir: string;
@@ -180,7 +180,17 @@ function makeFixture(): Fixture {
   // used to be one restrictive call away from `lane-conflict`, one of the two
   // rules the agent could author at all. R2 closed that call; part 3's
   // CLOSED_CREATES still fires it here and asserts the refusal.
-  put(vault, BLOCKED_TEST, "AssumptionTest", "Compare two build manifests offline. Lane: compute-only.");
+  // It carries a bar, so the judgement row below is a judgement against a stated
+  // bar — the only kind `ost_judge_test` will write — and not refused for lack of one.
+  vault.createNode({
+    title: BLOCKED_TEST,
+    layer: "AssumptionTest",
+    tags: [],
+    links: [],
+    evidence: "assertion",
+    threshold: "at least 1 of 2 builds differ",
+    body: "Compare two build manifests offline. Lane: compute-only.",
+  } as OstNode);
   vault.linkNodes(BLOCKED_BELIEF, BLOCKED_TEST);
   put(vault, UNFLAGGED_TEST, "AssumptionTest", "Open both manifests and compare them.");
   vault.linkNodes(BLOCKED_BELIEF, UNFLAGGED_TEST);
@@ -491,11 +501,34 @@ const ROWS: Record<string, Row> = {
     // runs with no such opt-in, which is the default every vault starts with.
     // Aimed at the blocked test, where a flip would count.
     why: "records the agent's reasoned verdict — counted for coverage, not for the gate unless the operator opts in",
-    aim: () => ({ test: BLOCKED_TEST, verdict: "supported", weighed: ["INBOX:probe.md"] }),
+    aim: () => ({ test: BLOCKED_TEST, verdict: "supported", reading: "2 of 2", weighed: ["INBOX:probe.md"] }),
+  },
+  ost_sharpen_test: {
+    // Restrictive only: it writes a bar (claim, measure, threshold) and, where the
+    // test already holds verdicts, MOVING the bar reopens them. A bar is what a
+    // verdict is judged against; it is never itself a verdict, so it can close a
+    // gate (by reopening) and never open one. Aimed at the blocked test.
+    why: "restrictive only — states the bar a verdict must meet and reopens verdicts when the bar moves",
+    aim: () => ({
+      test: BLOCKED_TEST,
+      claim: "two builds differ",
+      measure: "count builds that differ",
+      threshold: "at least 2 of 2 builds differ",
+      why: "a probe",
+    }),
   },
   ost_add_evidence: {
     why: "restrictive only — it attaches evidence and REOPENS verdicts, which can close a gate, never open one",
     aim: () => ({ title: BLOCKED_TEST }),
+  },
+  ost_review_standing: {
+    // Restrictive only: an open standing CLOSES a gate (a Solution with contrary
+    // results piling up beneath it does not clear), and a review re-opens it only
+    // to the state the gate would read without the standing rule at all — it can
+    // never make a Solution with no answered test clear. Aimed at the blocked
+    // Solution, where a flip would count.
+    why: "restrictive only — a review closes an open standing; it never answers a test, which is what the gate reads",
+    aim: () => ({ node: BLOCKED, decision: "keep", reasoning: "a probe", weighed: ["INBOX:probe.md"] }),
   },
   ost_rank_source: {
     why: "the one web tool that writes — an append-only trust observation, not a node",
@@ -839,9 +872,11 @@ describe("2 — no single call flips renderGate(tree, solution).cleared from fal
       "ost_ingest_inbox",
       "ost_judge_test",
       "ost_rank_source",
+      "ost_review_standing",
       "ost_set_evidence",
       "ost_set_instrument",
       "ost_set_status",
+      "ost_sharpen_test",
     ]);
   });
 

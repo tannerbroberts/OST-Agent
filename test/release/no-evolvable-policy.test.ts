@@ -314,11 +314,31 @@ describe("the unattended surface writes no policy into the vault", () => {
     },
     { name: "ost_flag_humans_required", arguments: { test: "Streaks lift day-7 return", why: 'names an outside person: "interview"' } },
     {
+      name: "ost_sharpen_test",
+      arguments: {
+        test: "Streaks lift day-7 return",
+        claim: "streaks lift day-7 return",
+        measure: "day-7 return across the cohort",
+        threshold: "at least 25%",
+        why: "the bar was in prose",
+      },
+    },
+    {
+      name: "ost_review_standing",
+      arguments: {
+        node: "Daily streak",
+        decision: "keep",
+        reasoning: "nothing contrary has landed beneath it",
+        weighed: ["Streaks lift day-7 return"],
+      },
+    },
+    {
       name: "ost_judge_test",
       arguments: {
         test: "Streaks lift day-7 return",
         verdict: "supported",
         reasoning: "day-7 return rose from 21% to 28%, past the 25% bar",
+        reading: "28%",
         weighed: ["Streaks lift day-7 return"],
         uncovered: "whether it holds past day 7",
       },
@@ -396,7 +416,7 @@ describe("the unattended surface writes no policy into the vault", () => {
         new Vault(dir).appendUnderSection(
           "Streaks lift day-7 return",
           RESULTS_HEADING,
-          "- 2026-07-30 **supported** (ran by Tanner) — day-7 return rose from 21% to 28%.",
+          "- 2026-07-30 **supported** (ran by Tanner) — day-7 return rose from 21% to 28%. [reading: 28%] [bar: at least 25%] [weighed: the cohort export]",
         );
       }
       const res = (await client.callTool(call)) as { isError?: boolean };

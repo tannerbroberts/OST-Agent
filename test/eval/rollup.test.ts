@@ -81,7 +81,7 @@ describe("rollupTree", () => {
     const r = rollupTree(
       tree({
         "Run it on five machines": {
-          body: "prose\n\n## Results\n- 2026-01-01 **refuted** (ran by Tanner) — it broke on three of five",
+          body: "prose\n\n## Results\n- 2026-01-01 **refuted** (ran by Tanner) — it broke on three of five [reading: as recorded] [weighed: the run's notes]",
         },
       }),
     );
@@ -93,7 +93,7 @@ describe("rollupTree", () => {
     const r = rollupTree(
       tree({
         "Run it on five machines": {
-          body: "prose\n\n## Results\n- 2026-01-01 **supported** (ran by Tanner) — five of five",
+          body: "prose\n\n## Results\n- 2026-01-01 **supported** (ran by Tanner) — five of five [reading: as recorded] [weighed: the run's notes]",
         },
       }),
     );

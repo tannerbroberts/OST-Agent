@@ -304,7 +304,7 @@ describe("outstandingAsks (P2) — an ask has an age, and silence is measured by
     await withOneTestIn("pending-permission");
     recordResult(dir, {
       test: "Checklist audit",
-      verdict: "supported",
+      verdict: "supported", reading: "as recorded", cites: ["the run's notes"],
       note: "the credential arrived and the checklist was audited",
       by: "tanner",
       uncovered: "only this cohort",

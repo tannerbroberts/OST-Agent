@@ -164,7 +164,7 @@ describe("the hierarchy is strict on the way in", () => {
 });
 
 describe("R6 still refuses a borrowed result, one layer down", () => {
-  const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested";
+  const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested [reading: as recorded] [weighed: the run's notes]";
 
   /** A second solution whose test a human already ran. */
   function withRunSibling(): void {

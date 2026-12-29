@@ -44,7 +44,7 @@ describe("computeEvidenceDebt", () => {
   test("a test that recorded results in its body clears the debt", () => {
     const asm = node("Asm", "AssumptionTest", [], {
       status: "unvalidated",
-      body: "the plan\n\n## Results\n- 2026-07-24 **supported** (ran by Tanner) — ran it with 5 teams; 4 completed",
+      body: "the plan\n\n## Results\n- 2026-07-24 **supported** (ran by Tanner) — ran it with 5 teams; 4 completed [reading: as recorded] [weighed: the run's notes]",
     });
 
     const debt = computeEvidenceDebt(tree(["Asm"], [asm]));
@@ -90,7 +90,7 @@ describe("gateSolution", () => {
   });
 
   test("clears a solution once a test has recorded a result", () => {
-    const asm = node("Asm", "AssumptionTest", [], { body: "x\n\n## Results\n- 2026-07-24 **supported** (ran by Tanner) — it worked" });
+    const asm = node("Asm", "AssumptionTest", [], { body: "x\n\n## Results\n- 2026-07-24 **supported** (ran by Tanner) — it worked [reading: as recorded] [weighed: the run's notes]" });
 
     expect(gateSolution(tree(["Asm"], [asm]), "Sol").cleared).toBe(true);
   });
@@ -119,7 +119,7 @@ describe("titles that the vault had to sanitize are still addressable", () => {
       node(OUT, "Outcome", ["Opp"]),
       node("Opp", "Opportunity", [onDisk]),
       node(onDisk, "Solution", ["T"]),
-      node("T", "AssumptionTest", [], { body: "## Results\n- 2026-07-24 **supported** (ran by Tanner) — ran it" }),
+      node("T", "AssumptionTest", [], { body: "## Results\n- 2026-07-24 **supported** (ran by Tanner) — ran it [reading: as recorded] [weighed: the run's notes]" }),
     ];
     const verdict = gateSolution(t, created);
     expect(verdict.reason).not.toMatch(/is not in the tree/);

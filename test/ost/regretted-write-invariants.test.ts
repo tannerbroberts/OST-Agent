@@ -159,7 +159,7 @@ describe("regret 7 — a merge hands the survivor a result nobody ran on it", ()
     vault.createNode(node("NotRun", "AssumptionTest", "## Method\nrun it"));
     vault.linkNodes("Belief", "Ran");
     vault.linkNodes("Belief", "NotRun");
-    recordResult(dir, { test: "Ran", verdict: "supported", note: "6 of 20 booked", by: "Tanner", uncovered: "desktop only", on: "2026-07-25" });
+    recordResult(dir, { test: "Ran", verdict: "supported", reading: "as recorded", cites: ["the run's notes"], note: "6 of 20 booked", by: "Tanner", uncovered: "desktop only", on: "2026-07-25" });
 
     await expect(
       call("ost_merge_nodes", { from: "Ran", into: "NotRun", contribution: "One test.", why: "look like duplicates" }),

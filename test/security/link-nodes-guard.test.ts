@@ -79,7 +79,7 @@ const CLEARED_TEST = "Mail fifty users and count the opens";
 const BLOCKED_BELIEF = "Players would read a changelog if it existed";
 const CLEARED_BELIEF = "Players would open a digest email";
 
-const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested";
+const RESULT_LINE = "- 2026-01-04 **supported** (ran by Ana Ruiz) — retention past week one is untested [reading: 2 of 2] [bar: at least 1 of 2 runs pass] [weighed: the run's notes]";
 
 let dir: string;
 let vault: Vault;
@@ -90,8 +90,11 @@ function put(title: string, layer: OstNode["layer"], body = `prose for ${title}`
   // Assumption tests are instrumented so this fixture stays `done` for the
   // reason under test. A prose-only test blocks `done` on its own term, which
   // would make the advisory-gate assertions below pass for the wrong reason.
+  // They carry a bar for the same reason: a result given against no bar waits in
+  // `verdictsToGround`, which also blocks `done`.
   const instrument = layer === "AssumptionTest" ? "npx vitest run test/fixture.test.ts" : undefined;
-  vault.createNode({ title, layer, tags: [], links: [], evidence: "assertion", body, instrument } as OstNode);
+  const threshold = layer === "AssumptionTest" ? "at least 1 of 2 runs pass" : undefined;
+  vault.createNode({ title, layer, tags: [], links: [], evidence: "assertion", body, instrument, threshold } as OstNode);
 }
 
 beforeEach(() => {
@@ -274,6 +277,7 @@ describe("R6(b) — an already-run assumption test cannot be adopted by a second
       parent: BLOCKED_BELIEF,
       body: "read two manifests",
       evidence: "assertion",
+      threshold: "at least 1 of 2 runs pass",
       humansRequired: "a person reads both manifests and counts the differences",
     });
     expect(linksOf(BLOCKED_BELIEF)).toContain("Count the diffs by hand");

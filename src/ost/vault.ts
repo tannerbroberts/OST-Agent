@@ -767,6 +767,49 @@ export class Vault {
   }
 
   /**
+   * Sharpen a test into a checkable claim: its claim, how it is measured, and a
+   * fixed bar. The bar goes in the `threshold` field (validated by the caller as
+   * a real bar), the claim and measure under `## Criteria`, and the change into
+   * `## History` with its reason.
+   *
+   * Moving the bar after verdicts exist is allowed — a vague claim made precise
+   * is the point — but it never keeps an old answer: verdicts given against the
+   * earlier bar stop counting (`isLive` compares the bar a verdict names with the
+   * test's), and the test's evidence version moves too, so a verdict that named
+   * no bar is reopened as well.
+   */
+  sharpenTest(
+    title: string,
+    s: { claim: string; measure: string; threshold: string; why: string },
+  ): { line: string; reopened: boolean } {
+    for (const [what, v] of [["claim", s.claim], ["measure", s.measure], ["threshold", s.threshold]] as const) {
+      assertWritableContent(`the ${what} of "${title}"`, v);
+      if (!v.trim() || /\n/.test(v.trim())) throw new Error(`the ${what} must be one non-empty line`);
+    }
+    assertWritableNote(`the reason "${title}" was sharpened`, s.why);
+    const node = this.read(title);
+    if (node.layer !== "AssumptionTest") {
+      throw new Error(`"${title}" is a ${node.layer} — only an AssumptionTest carries a bar`);
+    }
+    const prev = node.threshold?.trim() || "(none)";
+    const hadVerdicts = /^##\s+(Results|Judgements)\b/im.test(node.body);
+    node.threshold = s.threshold.trim();
+    const line = `- ${isoToday()} claim: ${s.claim.trim()} \u2014 measured by: ${s.measure.trim()} \u2014 bar: ${s.threshold.trim()}`;
+    node.body = appendUnderHeading(node.body, "## Criteria", line);
+    node.body = appendUnderHeading(
+      node.body,
+      "## History",
+      `- ${isoToday()} threshold: ${prev} \u2192 ${s.threshold.trim()} \u2014 ${s.why.trim()}`,
+    );
+    this.writeNodeFile(this.nodePath(title), serialize(this.authoredBy(node, "machine")));
+    if (hadVerdicts && prev !== s.threshold.trim()) {
+      this.reopenTests([node.title], `the bar moved from "${prev}" to "${s.threshold.trim()}"`);
+      return { line, reopened: true };
+    }
+    return { line, reopened: false };
+  }
+
+  /**
    * Attach a piece of evidence to an assumption or a test, after the fact, and
    * reopen every verdict it bears on.
    *

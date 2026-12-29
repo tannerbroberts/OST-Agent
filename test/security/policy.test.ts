@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe("policy", () => {
-  test("the allowlist is exactly the 27 expected tools", () => {
+  test("the allowlist is exactly the 28 expected tools", () => {
     expect([...ALLOWED_TOOL_NAMES].sort()).toEqual(
       [
         "git_commit",
@@ -47,6 +47,8 @@ describe("policy", () => {
         "ost_set_instrument",
         "ost_flag_humans_required",
         "ost_judge_test",
+        "ost_sharpen_test",
+        "ost_review_standing",
         "ost_add_evidence",
         "ost_search_web",
         "ost_read_web",

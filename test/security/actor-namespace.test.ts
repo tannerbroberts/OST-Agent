@@ -158,7 +158,7 @@ describe("B6(b) — a commissioned pipeline holds 'observed'; a publisher cannot
         links: [],
         source: "WEB:example.com",
       });
-      vault.appendUnderSection(title, RESULTS_HEADING, `- 2026-01-0${n} **supported** (ran by Tanner) — held`);
+      vault.appendUnderSection(title, RESULTS_HEADING, `- 2026-01-0${n} **supported** (ran by Tanner) — held [reading: as recorded] [weighed: the run's notes]`);
       await tool("ost_rank_source").run({
         kind: "web",
         id: "example.com",
