@@ -196,6 +196,13 @@ import {
   FAILURE_KIND_RULE, failureKindCensus, formatFailureKindCensus,
 } from "../telemetry/failure-kind.js";
 import { usageLogPath } from "../telemetry/usage.js";
+import {
+  compareToSnapshot,
+  formatComparison,
+  snapshotTelemetry,
+  verifySealedLog,
+  type TelemetrySnapshot,
+} from "../telemetry/sealed-log.js";
 import { appendRunReport, buildRunReport, formatRunReport, parseDeclaration, sessionsInTrace } from "../telemetry/run-report.js";
 import type { ToolSchema } from "../security/validateToolInput.js";
 import {
@@ -4169,6 +4176,54 @@ program
     // manifest "advises, it never blocks a write", and an exit code that went non-zero
     // on an absent name would turn an advisory lookup into a gate the first time
     // somebody wrapped it in `&&`. The answer is in the text, where a reader is.
+  });
+
+// Tamper evidence for telemetry an improvement pass must not rewrite. The build
+// pass snapshots each declared root before its worker runs and compares after,
+// with a copy of this CLI taken before the worker could rebuild it. See
+// src/telemetry/sealed-log.ts for what this detects and what it cannot.
+const telemetry = program
+  .command("telemetry")
+  .description("seal, snapshot and check telemetry so an improvement pass cannot quietly rewrite it");
+
+telemetry
+  .command("snapshot")
+  .description("record the size and hash of every file under each root (hashes only, no content)")
+  .argument("<roots...>", "telemetry directories or files")
+  .requiredOption("--out <file>", "where to write the snapshot; keep it outside anything the worker may write")
+  .action((roots: string[], opts: { out: string }) => {
+    const snaps = roots.map((r) => snapshotTelemetry(r));
+    fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true });
+    fs.writeFileSync(opts.out, `${JSON.stringify(snaps, null, 2)}\n`);
+    for (const s of snaps) console.log(`${s.root}: ${s.files.length} file(s) sealed`);
+  });
+
+telemetry
+  .command("compare")
+  .description("judge each root against an earlier snapshot; exit 1 if anything was rewritten, truncated or deleted")
+  .requiredOption("--snapshot <file>", "a file written by `telemetry snapshot`")
+  .action((opts: { snapshot: string }) => {
+    const snaps = JSON.parse(fs.readFileSync(opts.snapshot, "utf8")) as TelemetrySnapshot[];
+    let intact = true;
+    for (const snap of snaps) {
+      const cmp = compareToSnapshot(snap);
+      console.log(formatComparison(snap.root, cmp));
+      if (!cmp.intact) intact = false;
+    }
+    if (!intact) process.exitCode = 1;
+  });
+
+telemetry
+  .command("verify")
+  .description("walk a sealed log's hash chain; exit 1 at the first line that does not verify")
+  .argument("<file>", "a sealed JSONL log")
+  .action((file: string) => {
+    const v = verifySealedLog(file);
+    if (v.ok) console.log(`${file}: ${v.count} line(s), chain intact`);
+    else {
+      console.error(`${file}: chain broken at line ${v.brokenAt} (${v.reason})`);
+      process.exitCode = 1;
+    }
   });
 
 registerLoopCommands(program);

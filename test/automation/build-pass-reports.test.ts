@@ -385,7 +385,8 @@ describe("spec-first writes the missing spec, and the shell is what judges it", 
   test("a build is refused a ship if the spec it was measured against moved, checked before the postflight", () => {
     const guard = code.indexOf('SPEC_GUARD=""');
     const postflight = code.indexOf('TARGET_TEST=""');
-    const ship = code.indexOf('node "$CLI" ship --repo "$OST_AGENT_DIR"');
+    // Ships from the CLI copy taken before the worker ran (test/release/telemetry-guard.test.ts).
+    const ship = code.indexOf('node "$TRUSTED_CLI" ship --repo "$OST_AGENT_DIR"');
     expect(guard).toBeGreaterThan(specCall);
     expect(postflight).toBeGreaterThan(guard);
     expect(ship).toBeGreaterThan(postflight);

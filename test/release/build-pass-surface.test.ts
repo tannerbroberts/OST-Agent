@@ -264,7 +264,9 @@ describe("shipping is local, and it is not the model's to claim", () => {
     // builder asserting its own health. The gate must be re-run by something
     // with no stake in the answer — the same reason the postflight re-runs the
     // instrument instead of believing the report.
-    expect(executable).toMatch(/node "\$CLI" ship --repo "\$OST_AGENT_DIR"/);
+    // Run from the copy of the CLI taken before the worker started, never from
+    // the bundle the worker's branch rebuilt (see test/release/telemetry-guard.test.ts).
+    expect(executable).toMatch(/node "\$TRUSTED_CLI" ship --repo "\$OST_AGENT_DIR"/);
   });
 
   test("the ship step distinguishes 'not eligible' from 'a gate went red'", () => {

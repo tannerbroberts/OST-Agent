@@ -1,0 +1,13 @@
+{
+  "why": "Paths an unattended improvement pass may not ship a change to. `ost-agent ship` refuses a branch that touches any of them; the change stays on its branch for a person to merge as a pull request. Add the code that stores or scores telemetry from other OST instances here. A branch can add a path, never remove one: ship reads this file from the merge target as well as the branch. See src/release/telemetry-guard.ts.",
+  "protected": [
+    "telemetry-guard.json",
+    "src/release/telemetry-guard.ts",
+    "src/telemetry/sealed-log.ts",
+    "src/release/ship-repo.ts",
+    "examples/automation/build-pass.sh",
+    "test/release/telemetry-guard.test.ts",
+    "test/telemetry/sealed-log.test.ts",
+    "src/telemetry/run-report.ts"
+  ]
+}
