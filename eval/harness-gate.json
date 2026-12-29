@@ -1,0 +1,60 @@
+{
+  "$comment": "Settings for the harness gate (scripts/harness-gate.ts, src/eval/harness-gate/). Every default is argued in docs/reference/harness-gate.md. A harness change may not edit this file in the same pull request; the gate reads this file from the base commit.",
+  "schema": 1,
+  "harnessPaths": [
+    ".claude/skills/**",
+    ".claude/commands/**",
+    ".claude/workflows/**",
+    "src/knowledge/**",
+    "src/loop/**",
+    "src/processes/**",
+    "src/mcp/**",
+    "examples/automation/**"
+  ],
+  "harnessExclude": [],
+  "guardedPaths": [
+    "eval/harness-gate.json",
+    "src/eval/harness-gate/**",
+    "scripts/harness-gate.ts",
+    "src/eval/golden-set.ts",
+    ".github/workflows/**"
+  ],
+  "ledger": "eval/harness-scores.jsonl",
+  "split": {
+    "$comment": "Never change the salt: it would move groups improvement work has seen into the held-out split.",
+    "salt": "ost-agent-heldout-v1",
+    "heldOutPercent": 30
+  },
+  "metric": {
+    "$comment": "tree-score: the golden-set scorer (src/eval/golden-set.ts) on the vault after a run, in [0, 1].",
+    "name": "tree-score",
+    "higherIsBetter": true
+  },
+  "repeats": {
+    "baselinePerTask": 3,
+    "candidatePerTask": 3
+  },
+  "minimums": {
+    "heldOutTasks": 8,
+    "heldOutGroups": 2
+  },
+  "noiseFloor": {
+    "multiplier": 1
+  },
+  "test": {
+    "name": "paired-sign-flip",
+    "alpha": 0.05,
+    "exactUpTo": 20,
+    "monteCarloDraws": 100000,
+    "seed": 20261229
+  },
+  "power": {
+    "target": 0.8
+  },
+  "enforce": {
+    "mode": "telemetry-driven",
+    "branchPrefixes": ["improve/"],
+    "labels": ["telemetry-driven"],
+    "trailer": "Telemetry-Driven"
+  }
+}
