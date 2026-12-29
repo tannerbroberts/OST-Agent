@@ -25,7 +25,8 @@ import { changeScope, enforcementFor, policyViolations } from "../src/eval/harne
 import { scoreTree } from "../src/eval/golden-set.js";
 import { Vault } from "../src/ost/vault.js";
 
-const git = (root: string, args: string[]) => execFileSync("git", args, { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString("utf8");
+const git = (root: string, args: string[]) =>
+  execFileSync("git", args, { cwd: root, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }).toString("utf8");
 
 function repoRoot(): string {
   return git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
