@@ -36,7 +36,8 @@
     "typecheck:touched": "tsx scripts/typecheck-touched.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prompt:inventory": "tsx scripts/prompt-inventory.ts"
+    "prompt:inventory": "tsx scripts/prompt-inventory.ts",
+    "prune:prompts": "tsx scripts/prune-prompts.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
