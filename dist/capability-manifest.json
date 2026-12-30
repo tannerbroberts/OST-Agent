@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 3065262,
-    "sha256": "57e322900224c005118f583949e07ba065c6d1509239534517f89b4cb7dd4c09"
+    "bytes": 3066150,
+    "sha256": "8cf588eab6fe41fdf8d6283264bce5d56463c2dc42e8b0c10241e80866256c8f"
   },
   "capabilities": [
     {
