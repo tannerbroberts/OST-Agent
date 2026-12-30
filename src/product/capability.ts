@@ -538,12 +538,19 @@ export async function readCommittedRecord(repoRoot: string, window: RecordWindow
   const shallow = (await git.raw(["rev-parse", "--is-shallow-repository"]).catch(() => "false")).trim() === "true";
 
   const format = `${RS}%H${FS}%an${FS}%ae${FS}%s${FS}%b${FS}`;
-  const commits = parseLog(await git.raw(["log", `-n${w.commits}`, `--format=${format}`, "--name-only"]));
+  // One read, sliced for each half. Both halves start at HEAD, so the shorter is
+  // always a prefix of the longer, and `--name-only` diffs every commit it visits:
+  // asking twice made a whole-history census walk ten thousand commits twice, and
+  // under a loaded suite that pushed it past the 20s test timeout.
+  const log = parseLog(
+    await git.raw(["log", `-n${Math.max(w.commits, w.scan)}`, `--format=${format}`, "--name-only"]),
+  );
+  const commits = log.slice(0, w.commits);
 
   // The PR half comes from the same source: a squash merge keeps `(#N)` in the
   // subject and carries the PR description as its body; a merge commit names the
   // PR and brings the commits a reviewer actually read.
-  const scanned = parseLog(await git.raw(["log", `-n${w.scan}`, `--format=${format}`, "--name-only"]));
+  const scanned = log.slice(0, w.scan);
   const prs: CommittedArtifact[] = [];
   const seen = new Set<string>();
   for (const c of scanned) {
