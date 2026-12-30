@@ -156,6 +156,16 @@ function listToolsPayload(defs: McpToolDef[]): { tools: Array<{ name: string; de
   return { tools: defs.map((d) => ({ name: d.name, description: d.description, inputSchema: d.inputSchema })) };
 }
 
+/**
+ * The tool definitions a session is handed by `tools/list`, built the same way
+ * the listing handler builds them. Every byte of these is in context for the
+ * whole session, so `scripts/prompt-inventory.ts` measures them against the
+ * always-loaded budget in `src/knowledge/prompt-budget.ts`.
+ */
+export function listedToolDefinitions(dir: string): Array<{ name: string; description: string; inputSchema: Record<string, unknown> }> {
+  return listToolsPayload(buildDefs(buildPassContext(dir, { listingOnly: true }))).tools;
+}
+
 function unknownTool(name: string): ToolCallResult {
   return { content: [{ type: "text", text: `unknown tool "${name}" — not on the OST surface` }], isError: true };
 }

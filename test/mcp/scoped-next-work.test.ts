@@ -167,7 +167,10 @@ describe("the selection is structurally human", () => {
     const nextWork = tools.find((t) => (t as unknown as { name: string }).name === "ost_next_work") as unknown as {
       input_schema: { properties: Record<string, unknown>; additionalProperties: boolean };
     };
-    expect(Object.keys(nextWork.input_schema.properties)).toEqual(["evidence"]);
+    // `evidence` names one record to read and `rules` one rules module to read
+    // (src/knowledge/skill-modules.ts); neither can steer which branch the sweep
+    // covers. A third key is a decision this line makes someone argue.
+    expect(Object.keys(nextWork.input_schema.properties)).toEqual(["evidence", "rules"]);
     expect(nextWork.input_schema.additionalProperties).toBe(false);
   });
 });

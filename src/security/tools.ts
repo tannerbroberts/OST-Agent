@@ -11,6 +11,7 @@
  * major version — or, now that the API-key runner is gone, to any model SDK.
  */
 import type { EvidenceBearing } from "../ost/evidence-lines.js";
+import { readRulesModule, rulesForSweep } from "../knowledge/skill-modules.js";
 import { recordStandingReview, type StandingDecision } from "../eval/standing.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -1125,6 +1126,11 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
             description:
               "Optional: the exact `id` of one evidence record (from `unmappedEvidence[].id`). Returns that record's full body, framed as data, instead of the sweep. Omit it to get the sweep.",
           },
+          rules: {
+            type: "string",
+            description:
+              "Optional: the name of one rules module (e.g. `ost-rules-mapping`; the skill lists them). Returns that module's procedure and rules instead of the sweep. A sweep already attaches, under `rules`, each module its work calls for the first time it does; use this to read one again or ahead of time.",
+          },
         },
       },
       // Two modes, one tool, deliberately (W7). The alternative was a second tool,
@@ -1133,23 +1139,26 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
       // places for a capability boundary to disagree with itself, to buy something
       // this tool already had the right to say. A body is what this tool reports on;
       // `evidence` says which one, exactly the way `ost_read_repo`'s `path` does.
-      run: async (input: { evidence?: string }) =>
-        JSON.stringify(
-          input.evidence
-            ? readEvidenceBody(dir, input.evidence, { staleAfterDays: ctx.staleAfterDays })
-            : computeNextWork(
-                vault,
-                dir,
-                minSolutions,
-                undefined,
-                ctx.discoveryTarget,
-                ctx.ageOutDays,
-                undefined,
-                ctx.staleAfterDays,
-              ),
-          null,
-          2,
-        ),
+      // A third mode on the same grounds: `rules` names a module of the skill
+      // (src/knowledge/skill-modules.ts). The sweep itself attaches each module
+      // the first time its bucket has work, which is how a bucket's rules reach
+      // every surface — the plugin, the unattended pass that disallows `Skill`,
+      // a cold agent with no plugin — without any of them loading all of it.
+      run: async (input: { evidence?: string; rules?: string }) => {
+        if (input.rules !== undefined) return JSON.stringify(readRulesModule(input.rules), null, 2);
+        if (input.evidence) return JSON.stringify(readEvidenceBody(dir, input.evidence, { staleAfterDays: ctx.staleAfterDays }), null, 2);
+        const sweep = computeNextWork(
+          vault,
+          dir,
+          minSolutions,
+          undefined,
+          ctx.discoveryTarget,
+          ctx.ageOutDays,
+          undefined,
+          ctx.staleAfterDays,
+        );
+        return JSON.stringify({ ...sweep, ...rulesForSweep(sweep as unknown as Record<string, unknown>) }, null, 2);
+      },
     }),
 
     tool({
