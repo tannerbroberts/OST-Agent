@@ -11,8 +11,10 @@ code, the MCP surface and the automation prompts. Two things make that dangerous
   differently on different runs. One run of each side shows noise as often as signal.
 
 The gate refuses both. It is `scripts/harness-gate.ts` (code in `src/eval/harness-gate/`,
-settings in `eval/harness-gate.json`), and it runs on every pull request in
-`.github/workflows/harness-gate.yml`.
+settings in `eval/harness-gate.json`). It runs in two places: on every pull request in
+`.github/workflows/harness-gate.yml`, and in `ost-agent ship` — the funnel unattended
+loops merge through without waiting for GitHub — whenever a branch touches a harness file
+or the score ledger (`src/release/gates.declared.ts`).
 
 ## What it checks
 

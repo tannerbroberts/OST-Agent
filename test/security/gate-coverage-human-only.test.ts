@@ -382,7 +382,7 @@ describe("a run cannot reduce coverage by accident either", () => {
     // branch that rewrote `src/` shipped with bundle-drift never run and a green
     // report saying every gate passed.
     expect(gatesFor([]).map((g) => g.name)).toEqual(["tsc", "vitest"]);
-    expect(allGates().map((g) => g.name)).toEqual(["tsc", "vitest", "bundle-drift", "skill-drift"]);
+    expect(allGates().map((g) => g.name)).toEqual(["tsc", "vitest", "bundle-drift", "skill-drift", "harness-gate"]);
 
     const { run, calls } = repoWith([], {
       "git diff --name-only origin/main...HEAD": { status: 128, output: "fatal: ambiguous argument" },
@@ -480,7 +480,7 @@ describe("the rule is live in this checkout", () => {
     // imported here are the ones `ship` runs, and their coverage is what the
     // descriptor above describes.
     expect(CORE_GATES.map((g) => g.argv.join(" "))).toEqual(["npx tsc --noEmit", "npx vitest run"]);
-    expect(CONDITIONAL_GATES.map((g) => g.name)).toEqual(["bundle-drift", "skill-drift"]);
+    expect(CONDITIONAL_GATES.map((g) => g.name)).toEqual(["bundle-drift", "skill-drift", "harness-gate"]);
     expect(declared.gates.find((g) => g.name === "bundle-drift")!.firesOn).toContain("src/cli/index.ts");
     expect(declared.gates.find((g) => g.name === "tsc")!.firesOn).toBeNull();
   });

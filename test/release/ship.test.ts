@@ -74,7 +74,13 @@ describe("which gates apply", () => {
 
   test("touching the ruleset adds the skill gate too", () => {
     const gates = gatesFor(["src/knowledge/ruleset.ts"]);
-    expect(gates.map((g) => g.name)).toEqual(["tsc", "vitest", "bundle-drift", "skill-drift"]);
+    expect(gates.map((g) => g.name)).toEqual(["tsc", "vitest", "bundle-drift", "skill-drift", "harness-gate"]);
+  });
+
+  test("touching the harness, or the score ledger, adds the harness gate", () => {
+    expect(gatesFor(["src/loop/state.ts"]).map((g) => g.name)).toEqual(["tsc", "vitest", "bundle-drift", "harness-gate"]);
+    expect(gatesFor([".claude/commands/ost-pass.md"]).map((g) => g.name)).toEqual(["tsc", "vitest", "harness-gate"]);
+    expect(gatesFor(["eval/harness-scores.jsonl"]).map((g) => g.name)).toEqual(["tsc", "vitest", "harness-gate"]);
   });
 
   test("the gates are the same commands CI runs, so local gating is not a weaker bar", () => {
