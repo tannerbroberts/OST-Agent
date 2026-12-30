@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 3008925,
-    "sha256": "9d89194829e310a911b359f133f0a27042159d63a0beadfb2174df06d0db9b9c"
+    "bytes": 3057644,
+    "sha256": "7261c806792697a52cee7d237c512fb1d330c8a16c16d5b9c16bfb2727c1b955"
   },
   "capabilities": [
     {
@@ -473,6 +473,11 @@
       "fingerprint": "0f49653beab6e906cd69a4776c127aef078c2406590a209ce06e32b7892def55"
     },
     {
+      "name": "telemetry",
+      "surface": "cli-command",
+      "fingerprint": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+    },
+    {
       "name": "threshold-refusal-census",
       "surface": "cli-command",
       "fingerprint": "0f49653beab6e906cd69a4776c127aef078c2406590a209ce06e32b7892def55"
@@ -600,7 +605,7 @@
     {
       "name": "ost_next_work",
       "surface": "mcp-tool",
-      "fingerprint": "8c72a1c9e1269e4f6cefe4b7c68b06029c61fbf2fc64f8d6a09dd61b928e5ec4"
+      "fingerprint": "1331e376a216beb636aeffce4f88c5d8a26974f9fae35615b32b1d109ab1eb39"
     },
     {
       "name": "ost_rank_source",

@@ -8,7 +8,7 @@
  * lives in drift.test.ts.
  */
 import { describe, expect, test } from "vitest";
-import { renderSkill } from "../../scripts/gen-skill.js";
+import { renderSkillWithModules as renderSkill } from "../../scripts/gen-skill.js";
 import { OST_RULESET } from "../../src/knowledge/ruleset.js";
 
 describe("the generated skill teaches the first run", () => {

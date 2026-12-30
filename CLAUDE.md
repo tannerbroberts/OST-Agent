@@ -118,6 +118,11 @@ build rather than a silent drift:
   surface the artefact actually exposes.
 - **Changed `src/knowledge/ruleset.ts`?** Run `npm run gen:skill` and commit the
   regenerated `SKILL.md` (`test/skill/drift.test.ts` holds you to it).
+- **Changed `src/knowledge/skill-modules.ts` or `retired-units.json`?** Same command. The skill is
+  a short core plus rules modules that `ost_next_work` serves only when their bucket has work;
+  `test/skill/prompt-budget.test.ts` fails the build when the core, a command, a module or the
+  always-loaded part passes its ceiling in `src/knowledge/prompt-budget.ts`. New instruction text
+  goes into a module, not the core. `npm run prompt:inventory` prints every size.
 - **Changed `src/knowledge/workflow-grammar.ts`?** Same command; it also regenerates
   `.claude/workflows/skeleton.js` (`test/skill/skeleton-validity.test.ts` holds you to it)
   and `docs/reference/workflow-grammar.md` (`test/skill/published-grammar.test.ts` does the

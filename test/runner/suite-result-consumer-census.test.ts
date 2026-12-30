@@ -180,7 +180,7 @@ describe("the consumer set, enumerated and held there", () => {
   // drifted as doors joined and the sentence did not. Stated as the list's own
   // length now: a title maintained by hand is the drift this census exists to
   // prevent, pointed at itself.
-  test("every subprocess door under src/ is one of the eleven files enumerated here, and only three of them can run a suite", () => {
+  test("every subprocess door under src/ is one of the twelve files enumerated here, and only three of them can run a suite", () => {
     // A suite verdict enters this codebase through a spawned process, so the
     // spawners bound the firsthand consumers. Exact, like the retraction
     // census's pin: a new spawner is an argument someone makes in a diff —
@@ -237,6 +237,11 @@ describe("the consumer set, enumerated and held there", () => {
     // literal. It reads `.status`, and only ever to WITHHOLD the ref — a
     // non-zero git exit means "no repository, or the file is not there",
     // never a verdict about something that ran.
+    // `eval/harness-gate/version.ts` joined on 2026-12-29: a harness version is
+    // a hash of the harness files' git blob ids at a commit, and `git ls-tree`
+    // / `git ls-files` are how a commit's files are listed. Provably git-only,
+    // same argument as `loop/state.ts`: every spawn names "git" as a literal,
+    // and the output is parsed for paths and blob ids — no exit status is read.
     const doors = sources()
       .filter((f) => f.text.includes('"node:child_process"'))
       .map((f) => f.rel)
@@ -244,6 +249,7 @@ describe("the consumer set, enumerated and held there", () => {
     expect(doors).toEqual([
       path.join("cli", "index.ts"),
       path.join("cli", "loop.ts"),
+      path.join("eval", "harness-gate", "version.ts"),
       path.join("git", "conflict-guard.ts"),
       path.join("loop", "state.ts"),
       path.join("ost", "instrument.ts"),
@@ -302,6 +308,14 @@ describe("the consumer set, enumerated and held there", () => {
     const reportGitSpawns = report.match(/spawnSync\("git"/g) ?? [];
     expect(reportSpawns.length).toBeGreaterThan(0);
     expect(reportGitSpawns.length).toBe(reportSpawns.length);
+
+    // `eval/harness-gate/version.ts` by the same proof.
+    const harnessVersion = readRepo("src/eval/harness-gate/version.ts");
+    const hvSpawns = harnessVersion.match(/execFileSync\(/g) ?? [];
+    const hvGitSpawns = harnessVersion.match(/execFileSync\("git"/g) ?? [];
+    expect(hvSpawns.length).toBeGreaterThan(0);
+    expect(hvGitSpawns.length).toBe(hvSpawns.length);
+    expect(harnessVersion).not.toMatch(/\.status/);
 
     // `git/conflict-guard.ts` is provably git-only by the same argument: its
     // one spawn point always names "git" as a literal, and every argv it

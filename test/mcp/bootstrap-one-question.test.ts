@@ -38,12 +38,12 @@ import { buildPassContext } from "../../src/runner/context.js";
 import { createOstMcpServer } from "../../src/mcp/server.js";
 import { firstRunSkillSection } from "../../src/mcp/setup.js";
 import { OST_RULESET } from "../../src/knowledge/ruleset.js";
+import { readRulesModule } from "../../src/knowledge/skill-modules.js";
 
 const run = promisify(execFile);
 const REPO = path.resolve(__dirname, "../..");
 /** The artifact the plugin actually launches, and the one `nextStep` names. */
 const BUNDLE = path.join(REPO, "dist", "ost-agent.mjs");
-const SKILL = path.join(REPO, ".claude", "skills", "opportunity-solution-tree", "SKILL.md");
 const SETUP_COMMAND = path.join(REPO, ".claude", "commands", "ost-setup.md");
 
 /** The sentence a human types. Kept awkward on purpose: it must survive verbatim. */
@@ -129,7 +129,7 @@ describe("the no-vault branch asks one question", () => {
       ["OST_RULESET.firstRun (no-vault rule)", noVaultRule as string],
       ["firstRunSkillSection()", skillSection],
       [".claude/commands/ost-setup.md step 2", setupStep],
-      [".claude/skills/…/SKILL.md first-run section", firstRunSectionOf(fs.readFileSync(SKILL, "utf8"))],
+      ["ost-rules-first-run module (served with the bootstrap payload)", firstRunSectionOf(firstRunModule())],
     ];
 
     for (const [name, text] of surfaces) {
@@ -191,10 +191,20 @@ describe("the no-vault branch asks one question", () => {
   }, 30_000);
 });
 
-/** The skill's first-run section, up to the next `## ` heading. */
+/**
+ * The first-run rules as the session receives them. They moved out of SKILL.md
+ * into a rules module on 2026-12-29 and ride on the bootstrap payload
+ * (test/skill/modules.test.ts pins that); this reads the module itself.
+ */
+function firstRunModule(): string {
+  const got = readRulesModule("ost-rules-first-run");
+  return "rules" in got ? got.rules : "";
+}
+
+/** The first-run section, up to the next `## ` heading. */
 function firstRunSectionOf(skill: string): string {
   const start = skill.indexOf("## First run — if the vault is not initialized");
-  expect(start, "SKILL.md must still carry its first-run section").toBeGreaterThan(-1);
+  expect(start, "the first-run rules must still carry their first-run section").toBeGreaterThan(-1);
   const rest = skill.slice(start + 1);
   const end = rest.indexOf("\n## ");
   return end === -1 ? rest : rest.slice(0, end);

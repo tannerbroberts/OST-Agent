@@ -30,6 +30,7 @@
  * node file were pre-approved and the allowlist above described only which MCP
  * tools the agent would bother to use, not what it could do (criterion W5).
  */
+import { activeModules, renderModule } from "../../src/knowledge/skill-modules.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -241,7 +242,17 @@ const CONTAINED_ON_PURPOSE: ReadonlyMap<string, string> = new Map([
 ]);
 
 describe("/ost-pass's prose and its allowed-tools describe the same agent", () => {
-  const body = read(".claude/commands/ost-pass.md").replace(/^---\n[\s\S]*?\n---\n/, "");
+  // The pass's prose is the command body PLUS the rules modules it can be handed:
+  // since 2026-12-29 each bucket's procedure lives in a module that `ost_next_work`
+  // serves when the bucket has work (src/knowledge/skill-modules.ts), so a tool a
+  // module tells the pass to call is as much an instruction as one in the command.
+  const command = read(".claude/commands/ost-pass.md").replace(/^---\n[\s\S]*?\n---\n/, "");
+  const body = [
+    command,
+    ...activeModules()
+      .filter((m) => m.triggers.length > 0 || command.includes(m.name))
+      .map((m) => renderModule(m)),
+  ].join("\n");
 
   // The body names tools in backticks and occasionally in bold; match the bare
   // identifier anywhere in the prose. Over-matching is the safe direction — it pulls
