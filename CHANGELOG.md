@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **A report counts once, a reading says who it counted, and numbers that disagree are not
+  settled by picking one.** Three gaps a fresh agent found on the café vault (2026-12-29).
+  Standing counts fold contradicting evidence into a contrary test it is the same report as
+  (evidence on a test whose own answer is contrary, or evidence a contrary verdict names in
+  `weighed`), so one report no longer trips the two-item review rule alone. `ost_judge_test` now
+  requires `counted` — who the reading counted — written beside the bar on the verdict line, and
+  refuses a reading whose denominator is not among the numbers `counted` names (`ost-agent result
+  -p` does the same for a person). Optional `conflicts` names reports whose numbers do not line
+  up and forces `inconclusive`. Rules 5–7 of the self-check, the vault README and `/ost-pass` say
+  so in words.
+
 - **An improvement pass can no longer rewrite telemetry, or ship a change to how it is kept or
   scored.** `src/telemetry/sealed-log.ts` writes hash-chained, append-only JSONL and snapshots any
   telemetry folder as sizes and hashes; comparing against a snapshot catches a rewritten, truncated

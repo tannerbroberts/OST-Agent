@@ -80,6 +80,7 @@ const judge = (test: string, verdict: "refuted" | "inconclusive", reading: strin
     test,
     verdict,
     reading,
+    counted: "5 children in the family trial",
     reasoning: "a small result, on its own not much",
     weighed: ["INBOX:week-two.md"],
     uncovered: "one family",
@@ -207,5 +208,69 @@ describe("minor contrary results pile up and reopen the decision above them", ()
       await call("ost_add_evidence", { title: SOLUTION, evidence: `a note (${bears}) ${Math.random()}`, why: "x", bears });
     }
     expect(open()).toEqual([]);
+  });
+});
+
+/**
+ * One report counts once (2026-12-29, the fourth cold agent on the café vault):
+ * the rules let a single report be recorded as a test's refuted verdict AND as
+ * contradicting evidence, and the pair then tripped the two-item rule alone.
+ */
+describe("one report counts once toward reopening a decision", () => {
+  const REPORT = "INBOX:2026-12-29-week-two-tally.md";
+
+  test("a report recorded as a refuted verdict and as contradicting evidence on the belief counts once", async () => {
+    await call("ost_add_evidence", { title: BELIEF, evidence: REPORT, why: "children stopped asking", bears: "contradicts" });
+    // The evidence reopened every test under the belief; the person's verdict on T1 is stale now.
+    await call("ost_judge_test", {
+      test: T2,
+      verdict: "refuted",
+      reading: "1 of 5",
+      counted: "the 5 children in the family trial",
+      reasoning: "one child asked on more than two nights",
+      weighed: [REPORT],
+      uncovered: "one week only",
+    });
+    // Two items on paper (the refuted test, the evidence), one report in fact.
+    expect(open()).toEqual([]);
+    // A second, independent report is what reopens the bet.
+    await call("ost_add_evidence", { title: BELIEF, evidence: "three parents say cartoons still win", why: "the choice is not being made", bears: "contradicts" });
+    expect(open()).toEqual([BELIEF, NEED, SOLUTION].sort());
+  });
+
+  test("contradicting evidence on a test whose own answer is contrary is part of that answer", async () => {
+    await call("ost_add_evidence", { title: T2, evidence: "Tanner's count for week two", why: "few asks", bears: "contradicts" });
+    await call("ost_judge_test", {
+      test: T2,
+      verdict: "refuted",
+      reading: "1 of 5",
+      counted: "5 children in the family trial",
+      reasoning: "re-judged with the week-two count in view",
+      weighed: ["a summary of the week"],
+      uncovered: "one week only",
+    });
+    expect(open()).toEqual([]);
+  });
+
+  test("evidence beside a test that still passes counts on its own", async () => {
+    await call("ost_add_evidence", { title: T2, evidence: "Tanner's count for week two", why: "few asks", bears: "contradicts" });
+    await call("ost_judge_test", {
+      test: T2,
+      verdict: "supported",
+      reading: "3 of 5",
+      counted: "5 children in the family trial",
+      reasoning: "the bar is met, though the count suggests the asks are fading",
+      weighed: ["Tanner's count for week two"],
+      uncovered: "whether the asks last",
+    });
+    await call("ost_add_evidence", { title: SOLUTION, evidence: "parents report the game gets skipped on weekends", why: "the bet is not holding", bears: "contradicts" });
+    expect(open()).toEqual([NEED, SOLUTION].sort());
+  });
+
+  test("a report that is not the one a verdict cites still counts beside it", async () => {
+    await judge(T2, "refuted", "1 of 5");
+    // Attached on the bet itself, so no verdict is reopened by it.
+    await call("ost_add_evidence", { title: SOLUTION, evidence: "INBOX:2026-12-30-other-family.md", why: "a second family, same story", bears: "contradicts" });
+    expect(open()).toEqual([NEED, SOLUTION].sort());
   });
 });

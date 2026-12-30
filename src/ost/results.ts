@@ -17,7 +17,7 @@ import path from "node:path";
 import { Vault } from "./vault.js";
 import { JUDGEMENTS_HEADING, RESULTS_HEADING, RETRACTION_HEADING, UNCOVERED_HEADING, VERDICTS, type Verdict } from "./headings.js";
 import { formatVerdictLine } from "./verdicts.js";
-import { compareReading } from "./criteria.js";
+import { compareReading, countedAgreesWithReading } from "./criteria.js";
 import { barOf } from "../eval/evidence-debt.js";
 import { isRetractedNode, retractionReason } from "./census.js";
 import { isRung, type RungId } from "../knowledge/believability.js";
@@ -50,6 +50,8 @@ export interface ResultFiling {
   reading?: string;
   /** Where the reading came from: the notes, the export, the dashboard. At least one, for the same reason. */
   cites?: readonly string[];
+  /** Who or what the reading counted — "10 regulars who opted in". Optional for a person. */
+  counted?: string;
   /** Optionally raise the test's rung to what the run actually produced. */
   evidence?: RungId;
   /** ISO date; defaults to today. */
@@ -97,6 +99,8 @@ export function recordResult(vaultDir: string, filing: ResultFiling): string {
   const bar = barOf(current);
   const reading = (filing.reading ?? "").trim();
   const cites = (filing.cites ?? []).map((c) => c.trim().replace(/[;\[\]]/g, ",")).filter(Boolean);
+  const counted = (filing.counted ?? "").trim();
+  if (counted && reading) assertCountedAgrees(reading, counted);
   const line = `- ${formatVerdictLine({
     source: "person",
     on,
@@ -104,6 +108,7 @@ export function recordResult(vaultDir: string, filing: ResultFiling): string {
     by,
     note,
     ...(reading ? { reading } : {}),
+    ...(counted ? { counted } : {}),
     ...(reading && bar ? { bar } : {}),
     weighed: cites,
     ...(version > 0 ? { evidenceVersion: version } : {}),
@@ -133,6 +138,17 @@ export interface JudgementFiling {
   weighed: readonly string[];
   /** What the evidence measures, in the bar's terms — "7 of 10". Required. */
   reading: string;
+  /**
+   * Who or what the reading counted — "10 regulars who opted in; how many came
+   * in is not known". Required: a reading answers the bar only if it counts the
+   * people the bar names, and nobody can check that unless it is written down.
+   */
+  counted: string;
+  /**
+   * Reports whose numbers do not line up with this reading or with each other.
+   * Any at all, and the verdict must be `inconclusive`.
+   */
+  conflicts?: readonly string[];
   /** What the evidence does NOT settle — the part of the threshold left open. */
   uncovered: string;
   /** Who judged: always `agent` or `agent:<surface>`, stamped by the surface. */
@@ -199,6 +215,23 @@ export function recordJudgement(vaultDir: string, filing: JudgementFiling): stri
         "A verdict without one cannot be checked against the bar.",
     );
   }
+  const counted = (filing.counted ?? "").trim().replace(/\s+/g, " ");
+  if (!counted) {
+    throw new Error(
+      `a judgement needs \`counted\` — who or what the reading counted ("10 regulars who opted in"). The bar is "${bar}": ` +
+        "a reading answers it only if it counts the people the bar names, and nobody can check that unless it is written down.",
+    );
+  }
+  assertCountedAgrees(reading, counted);
+  // Reports that do not line up cannot be settled by picking one. The judge says
+  // which numbers disagree; which is right is for the person who gave them.
+  const conflicts = (filing.conflicts ?? []).map((c) => c.trim()).filter(Boolean);
+  if (conflicts.length && filing.verdict !== "inconclusive") {
+    throw new Error(
+      `refusing to record "${filing.verdict}": you named ${conflicts.length} report(s) whose numbers do not line up (${conflicts.join("; ")}). ` +
+        "Do not pick one count over another: say inconclusive, and ask the person who gave them which is right — their `ost-agent result` settles it.",
+    );
+  }
   // Where the reading and the bar are both plain quantities the comparison is
   // arithmetic, and a verdict that disagrees with it is refused rather than
   // recorded: that is a mistake, not a judgement.
@@ -221,13 +254,25 @@ export function recordJudgement(vaultDir: string, filing: JudgementFiling): stri
     by,
     note: reasoning,
     reading,
+    counted,
     bar,
+    ...(conflicts.length ? { conflicts } : {}),
     weighed,
     ...(version > 0 ? { evidenceVersion: version } : {}),
   })}`;
   vault.appendUnderSection(filing.test, JUDGEMENTS_HEADING, line, "machine");
   vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (judged ${filing.verdict}) — ${uncovered}`, "machine");
   return line;
+}
+
+/** Refuse a reading whose own denominator is not among the numbers `counted` names. */
+function assertCountedAgrees(reading: string, counted: string): void {
+  const c = countedAgreesWithReading(reading, counted);
+  if (c.agrees) return;
+  throw new Error(
+    `the reading "${reading}" counts ${c.readingOf}, but \`counted\` ("${counted}") names ${c.named.join(", ")}. ` +
+      "Say who the reading's denominator is, so a reader can check it against the bar — or correct the reading.",
+  );
 }
 
 export interface PromotionFiling {

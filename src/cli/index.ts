@@ -991,6 +991,7 @@ program
     "what was measured, in the bar's terms (\"7 of 10\") — with the cited evidence, what makes the result checkable",
   )
   .requiredOption("-c, --cites <evidence>", "where the reading came from — notes, an export, an inbox id; several separated by ';'")
+  .option("-p, --counted <who>", "who or what the reading counted (\"10 regulars who opted in\") — so a reader can check it against the bar's people")
   .option("-e, --evidence <rung>", `raise the test's rung to what the run produced (${BELIEVABILITY_LADDER.map((r) => r.id).join(", ")})`)
   .option("--vault <dir>", VAULT_OPTION_HELP)
   .action(
@@ -1003,6 +1004,7 @@ program
         uncovered: string;
         reading: string;
         cites: string;
+        counted?: string;
         evidence?: string;
         vault: string;
       },
@@ -1015,6 +1017,7 @@ program
         uncovered: opts.uncovered,
         reading: opts.reading,
         cites: opts.cites.split(";").map((c) => c.trim()).filter(Boolean),
+        counted: opts.counted,
         evidence: opts.evidence as RungId | undefined,
       });
       console.log(`recorded on "${test}": ${line}`);

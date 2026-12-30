@@ -13,7 +13,8 @@
  * anywhere beneath it whose current answer is `refuted` or `inconclusive` are
  * counted, and so is every piece of evidence attached to it or beneath it as
  * contradicting (`ost_add_evidence` with `bears: contradicts`) — bad reports
- * count on their own, even where the only test measured something else. Once {@link STANDING_THRESHOLD} or more have piled up, and more than
+ * count on their own, even where the only test measured something else, but
+ * one report counts once ({@link contraryBeneath}). Once {@link STANDING_THRESHOLD} or more have piled up, and more than
  * the last review of that node saw, the node's standing is open: it is listed in
  * `ost_next_work`'s `standingToReconsider`, which blocks `done`, and a Solution
  * in that state does not clear its build gate. It closes only when someone
@@ -104,13 +105,54 @@ export function isContrary(test: OstNode): boolean {
   return !!a && (a.verdict === "refuted" || a.verdict === "inconclusive");
 }
 
+/** Lower-case words only, so the same report written with other punctuation still matches. */
+function norm(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 /**
- * For every node, the titles of contrary tests anywhere beneath it (itself
- * included, for a test). One memoised walk, so a large tree costs one pass over
- * its edges rather than one walk per node.
+ * Is this evidence line the same report as one of a verdict's cites? Equal once
+ * normalised, or one contains the other as whole words where the shorter is long
+ * enough to name a report rather than a word ("INBOX:2026-12-29-week-one.md"
+ * inside "INBOX:2026-12-29-week-one.md, Tanner's count").
+ */
+export function sameReport(evidence: string, cites: readonly string[]): boolean {
+  const e = norm(evidence);
+  if (!e) return false;
+  return cites.some((c) => {
+    const k = norm(c);
+    if (!k) return false;
+    if (k === e) return true;
+    const [short, long] = k.length <= e.length ? [k, e] : [e, k];
+    return short.length >= 12 && ` ${long} `.includes(` ${short} `);
+  });
+}
+
+/**
+ * For every node, the contrary items anywhere beneath it (itself included, for
+ * a test): contrary tests by title, contradicting evidence as it was attached.
+ *
+ * **One report counts once** (2026-12-29 cold-agent run: a report recorded both
+ * as a test's refuted verdict and as contradicting evidence tripped the
+ * two-item rule on its own). So contradicting evidence is folded into a
+ * contrary test it is the same report as: evidence attached to a test whose own
+ * answer is contrary is part of that answer, and evidence anywhere beneath a
+ * node that a contrary test's verdict cites in `weighed` is counted with that
+ * test, not beside it. Evidence beside a test that still passes counts on its
+ * own: the bar may measure the wrong thing.
+ *
+ * One memoised walk, so a large tree costs one pass over its edges rather than
+ * one walk per node.
  */
 export function contraryBeneath(tree: readonly OstNode[]): Map<string, string[]> {
   const index = new Map(tree.map((n) => [n.title, n]));
+  // The reports each contrary test's current answer rests on.
+  const citesOf = new Map<string, string[]>();
+  for (const n of tree) {
+    if (!isContrary(n)) continue;
+    const a = answerOf(n);
+    citesOf.set(n.title, a ? a.weighed : []);
+  }
   const memo = new Map<string, Set<string>>();
   const visiting = new Set<string>();
   const walk = (title: string): Set<string> => {
@@ -127,7 +169,9 @@ export function contraryBeneath(tree: readonly OstNode[]): Map<string, string[]>
       // Evidence attached as contradicting counts on its own, whatever the tests
       // say: a test can keep passing a bar that measures the wrong thing while
       // the reports that the idea is not working pile up beside it.
-      for (const e of contradictingEvidence(node)) out.add(e);
+      // On a test that is itself contrary, its contradicting evidence is part
+      // of that answer — the verdict was given with it in view — not a second item.
+      if (!isContrary(node)) for (const e of contradictingEvidence(node)) out.add(e);
       for (const child of node.links) for (const t of walk(child)) out.add(t);
     }
     visiting.delete(title);
@@ -135,8 +179,15 @@ export function contraryBeneath(tree: readonly OstNode[]): Map<string, string[]>
     return out;
   };
   const result = new Map<string, string[]>();
-  for (const n of tree) result.set(n.title, [...walk(n.title)].sort());
+  for (const n of tree) result.set(n.title, onceEach(walk(n.title), citesOf));
   return result;
+}
+
+/** Drop evidence items that a contrary test in the same set already counts. */
+function onceEach(items: Set<string>, citesOf: ReadonlyMap<string, readonly string[]>): string[] {
+  const tests = [...items].filter((i) => citesOf.has(i));
+  const cites = tests.flatMap((t) => citesOf.get(t) ?? []);
+  return [...items].filter((i) => citesOf.has(i) || !sameReport(i, cites)).sort();
 }
 
 export interface OpenStanding {
