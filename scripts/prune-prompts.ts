@@ -36,12 +36,12 @@
  * the gate's own `evaluateHarnessChange` computes the paired differences and the
  * noise floor, and this file applies the non-inferiority side of it.
  *
- * What the ledger does not hold yet is runs: nothing in this repository plays a
- * held-out task with a given harness and records the score. Until something
- * does — pass `--runner <module>` exporting `runHeldOut(harnessDir)`, which must
- * append to the ledger with `npm run harness-gate -- record` — a candidate is
- * reported as **unscored** with the harness version it needs runs for, and
- * nothing is removed. Insufficient data is never a pass.
+ * Runs come from `--runner <module>` exporting `runHeldOut(harnessDir)`;
+ * `scripts/held-out-runner.ts` is that module. It plays each held-out task with
+ * the variant and appends the scores. Without it, or without the snapshots and
+ * spend ceiling it needs, a candidate the ledger has no runs for is reported as
+ * **unscored** with the harness version it needs, and nothing is removed.
+ * Insufficient data is never a pass.
  *
  *   npm run prune:prompts -- [--runner <module>] [--max 5] [--rewrites <file.json>] [--apply]
  *   npm run prune:prompts -- --list 5      # the texts to propose shorter versions of
@@ -150,8 +150,14 @@ export function ledgerScorer(repo: string = REPO, runner?: (harnessDir: string) 
   return {
     async compare(baselineDir, candidateDir) {
       if (runner) {
-        await runner(baselineDir);
-        await runner(candidateDir);
+        try {
+          await runner(baselineDir);
+          await runner(candidateDir);
+        } catch (e) {
+          // A runner that cannot play (no tasks, no ceiling, no CLI) leaves the
+          // ledger as it was; the comparison below then says what is missing.
+          console.error(`held-out runner: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
       const baseline = harnessVersionOfWorktree(baselineDir, config).version;
       const candidate = harnessVersionOfWorktree(candidateDir, config).version;
