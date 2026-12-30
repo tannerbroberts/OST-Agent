@@ -58,6 +58,7 @@ import path from "node:path";
 import matter from "gray-matter";
 import { simpleGit, type SimpleGit } from "simple-git";
 import { classifyProvenance, rungRank, weakestRung } from "../knowledge/believability.js";
+import { citedSources, sameCitedSources } from "./cited-sources.js";
 import { joinAuthorship } from "./authorship.js";
 import { HISTORY_HEADING, RESERVED_HEADINGS, RETRACTION_HEADING, isHeadingLine } from "./headings.js";
 import { deserialize, type OstNode } from "./node.js";
@@ -86,6 +87,8 @@ export type SettlementRule =
   | "weakest-rung-wins"
   /** Sources differ; the one classifying to the weaker rung is adopted, the other recorded. */
   | "weaker-provenance-wins"
+  /** Sources differ and at least one side cites several; every citation is kept, ranked by its weakest. */
+  | "source-union"
   /** `sight` differs; `blind` is adopted, because an unlabelled instrument must never read as grounded. */
   | "blind-sight-wins"
   /** `authorship` differs; both are kept as `mixed`, because two hands wrote the node this merge produces. */
@@ -366,10 +369,16 @@ export function settleNodeCollision(
     }
   }
 
-  if (a.source !== b.source) {
+  if (!sameCitedSources(a.source, b.source)) {
     if (a.source === undefined || b.source === undefined) {
       merged.source = a.source ?? b.source;
       rules.push("one-sided-field");
+    } else if (typeof a.source !== "string" || typeof b.source !== "string") {
+      // A list has room for both sides, and dropping one would put its records back
+      // on the unmapped list. Keeping all of them promotes nothing, because a node is
+      // held to its weakest citation. Sorted, so either vault gets the same bytes.
+      merged.source = [...new Set([...citedSources(a.source), ...citedSources(b.source)])].sort();
+      rules.push("source-union");
     } else {
       // Same principle as the rung, applied to where the claim came from: the
       // provenance that earns less is the one the merged node stands on, and

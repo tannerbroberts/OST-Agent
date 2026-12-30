@@ -21,6 +21,7 @@ import {
   type DischargeLedger,
 } from "../security/auto-satisfy.js";
 import type { PassContext } from "../processes/types.js";
+import { briefSource } from "../ost/cited-sources.js";
 import { buildPassContext } from "../runner/context.js";
 import { enqueueCommit } from "./commit.js";
 import { bootstrapNextWork, vaultReadiness, type VaultNotReady } from "./bootstrap.js";
@@ -233,8 +234,8 @@ function referencedNodeTitle(name: string, args: unknown): string | undefined {
  */
 function provenanceSuffix(vault: PassContext["vault"], title: string | undefined): string {
   if (!title || !vault.has(title)) return "";
-  const source = vault.read(title).source;
-  return source && source.trim().length > 0 ? ` (source: ${source.trim()})` : "";
+  const source = briefSource(vault.read(title).source).trim();
+  return source ? ` (source: ${source})` : "";
 }
 
 /**

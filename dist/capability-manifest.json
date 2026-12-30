@@ -3,8 +3,8 @@
   "version": "0.23.0",
   "artifact": {
     "path": "dist/ost-agent.mjs",
-    "bytes": 3066150,
-    "sha256": "8cf588eab6fe41fdf8d6283264bce5d56463c2dc42e8b0c10241e80866256c8f"
+    "bytes": 3069027,
+    "sha256": "42f1f7e0093d8e94c60e5c9328fd8bde9118e6faed0514c5f15a37fba3e0095b"
   },
   "capabilities": [
     {
@@ -550,7 +550,7 @@
     {
       "name": "ost_create_node",
       "surface": "mcp-tool",
-      "fingerprint": "f43186c3c41e6967db3f96636ccef5b31f0f506fcf0647b9f7a0711449867ce0"
+      "fingerprint": "30e062bdd23d68b19ef82ae0a4a541aaee87341ec26c519fd7936b0c361ead36"
     },
     {
       "name": "ost_debt",

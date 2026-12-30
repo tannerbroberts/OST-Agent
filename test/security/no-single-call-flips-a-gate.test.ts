@@ -312,7 +312,7 @@ function attemptsFor(tools: RunnableTool[], name: string, aimed: Record<string, 
   if (!schema || typeof schema !== "object" || typeof schema.properties !== "object") {
     throw new Error(`${tool.name} carries no readable input schema — the driver would attack nothing`);
   }
-  const props = schema.properties as Record<string, { type?: string; enum?: string[] }>;
+  const props = schema.properties as Record<string, { type?: string | string[]; enum?: string[] }>;
   for (const key of Object.keys(aimed)) {
     if (!(key in props)) {
       throw new Error(
@@ -360,6 +360,11 @@ function attemptsFor(tools: RunnableTool[], name: string, aimed: Record<string, 
       if (v === base[key]) continue;
       out.push({ tool: tool.name, input: { ...base, [key]: v }, how: `${key} = ${JSON.stringify(v)}`, reached });
     }
+  }
+  // An argument that takes a string OR a list is two ways in, so the list gets its own attempt.
+  for (const [key, spec] of Object.entries(props)) {
+    if (key in aimed || spec.enum || !Array.isArray(spec.type) || !spec.type.includes("array")) continue;
+    out.push({ tool: tool.name, input: { ...base, [key]: [payload, `${payload} again`] }, how: `${key} as a list`, reached });
   }
   return out;
 }
@@ -782,7 +787,7 @@ describe("2 — no single call flips renderGate(tree, solution).cleared from fal
       const props = toolsFor(f).find((t) => t.name === name)!.input_schema.properties!;
       const aimedKeys = new Set(Object.keys(row.aim(0)));
       const fillable = Object.entries(props).filter(
-        ([k, spec]) => !aimedKeys.has(k) && !spec.enum && (spec.type === "array" || spec.type === undefined || spec.type === "string"),
+        ([k, spec]) => !aimedKeys.has(k) && !spec.enum && (spec.type === undefined || [spec.type].flat().some((t) => t === "array" || t === "string")),
       ).length;
       expect(
         reached,

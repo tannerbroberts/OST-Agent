@@ -48,9 +48,10 @@
  * truth, and producing those is a person's work.
  */
 import type { OstNode } from "../ost/node.js";
+import { citedSources } from "../ost/cited-sources.js";
 import type { EvidenceRecord } from "../processes/tree.js";
 import { claimsStoredEvidence } from "../processes/tree.js";
-import { classifyProvenance } from "../knowledge/believability.js";
+import { weakestProvenance } from "../knowledge/believability.js";
 import { solutionProse } from "./judge-panel.js";
 
 /**
@@ -209,19 +210,24 @@ function truncate(text: string, at = 80): string {
  */
 export const PROVENANCE_EXHIBIT = "provenance";
 
-function provenanceExhibit(node: OstNode, resolved: EvidenceRecord | undefined): Exhibit {
-  const source = node.source?.trim() ?? "";
-  const stored = resolved
-    ? resolved.id
-    : claimsStoredEvidence(source)
-      ? "none — this id names no stored record"
-      : "not claimed — this source names no stored record";
+function provenanceExhibit(node: OstNode, byId: ReadonlyMap<string, EvidenceRecord>): Exhibit {
+  const cited = citedSources(node.source).map((s) => s.trim());
+  const storedAs = (source: string): string =>
+    byId.has(source)
+      ? source
+      : claimsStoredEvidence(source)
+        ? "none — this id names no stored record"
+        : "not claimed — this source names no stored record";
+  // One citation reads as it always has; several are answered one by one, by name,
+  // so an unresolved id cannot hide behind the ones that resolved.
+  const stored =
+    cited.length > 1 ? cited.map((s) => (byId.has(s) ? s : `${s}: ${storedAs(s)}`)).join("; ") : storedAs(cited[0] ?? "");
   return {
     id: PROVENANCE_EXHIBIT,
     text: [
-      `source: ${source || "(unset)"}`,
+      `source: ${cited.join(", ") || "(unset)"}`,
       `rung claimed: ${node.evidence ?? "(unset)"}`,
-      `rung the source earns: ${classifyProvenance(source)}`,
+      `rung the source earns: ${weakestProvenance(cited)}`,
       `stored record: ${stored}`,
     ].join("\n"),
   };
@@ -247,9 +253,11 @@ export function subjectsFor(
 ): FaithfulnessSubject[] {
   const byId = new Map(records.map((r) => [r.id, r]));
   return nodes.map((node) => {
-    const resolved = byId.get(node.source?.trim() ?? "");
-    const exhibits: Exhibit[] = [provenanceExhibit(node, resolved)];
-    if (resolved && resolved.body.trim()) exhibits.push({ id: resolved.id, text: resolved.body.trim() });
+    const exhibits: Exhibit[] = [provenanceExhibit(node, byId)];
+    for (const cited of citedSources(node.source)) {
+      const resolved = byId.get(cited.trim());
+      if (resolved && resolved.body.trim()) exhibits.push({ id: resolved.id, text: resolved.body.trim() });
+    }
     return { node: node.title, claim: solutionProse(node.body), exhibits };
   });
 }

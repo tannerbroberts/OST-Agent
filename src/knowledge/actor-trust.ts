@@ -34,6 +34,7 @@ import { ACTORS, isActor, UNKNOWN_ACTOR, type Actor } from "../adapters/source.j
 import { claimsStoredEvidence, readEvidence } from "../processes/tree.js";
 import { isHeadingLine, RESULTS_HEADING, VERDICTS, type Verdict } from "../ost/headings.js";
 import type { OstNode } from "../ost/node.js";
+import { citedSources, type CitedSource } from "../ost/cited-sources.js";
 import { titlesMatch } from "../ost/sanitize.js";
 import { hasRecordedResult } from "../eval/evidence-debt.js";
 import { BELIEVABILITY_LADDER, FLOOR_RUNG, rungRank, weakestRung, type RungId } from "./believability.js";
@@ -297,6 +298,16 @@ export function sourceTrustKey(source: string | undefined, actors: ReadonlyMap<s
   return null;
 }
 
+/** The distinct ledger rows a node's whole `source` names, in citation order. */
+export function sourceTrustKeys(source: CitedSource | undefined, actors: ReadonlyMap<string, Actor>): ActorKey[] {
+  const keys = new Map<string, ActorKey>();
+  for (const cited of citedSources(source)) {
+    const key = sourceTrustKey(cited, actors);
+    if (key) keys.set(keyString(key), key);
+  }
+  return [...keys.values()];
+}
+
 /* ------------------------------------------------------------------ *
  * 3. What an outcome is: a verdict under a reserved heading
  * ------------------------------------------------------------------ */
@@ -375,8 +386,7 @@ export function joinedTests(
 ): { test: OstNode; verdict: Verdict | null; cited: string }[] {
   const cites = (n: OstNode | undefined): boolean => {
     if (!n) return false;
-    const k = sourceTrustKey(n.source, actors);
-    return !!k && sameKey(k, key);
+    return sourceTrustKeys(n.source, actors).some((k) => sameKey(k, key));
   };
   const out: { test: OstNode; verdict: Verdict | null; cited: string }[] = [];
   for (const test of candidates) {
@@ -663,7 +673,8 @@ export function webStanding(ledger: TrustLedger, host: string): RungId {
 }
 
 /**
- * The rung a node's `source` has EARNED, or the floor.
+ * The rung a node's `source` has EARNED, or the floor. Several citations earn the
+ * weakest of what each earns alone.
  *
  * This is what `classifyProvenance`'s prefix rules become once a vault directory is in
  * hand: the rung comes from the stamped actor's track record, never from the shape of
@@ -671,11 +682,38 @@ export function webStanding(ledger: TrustLedger, host: string): RungId {
  */
 export function sourceStanding(
   ledger: TrustLedger,
-  source: string | undefined,
+  source: CitedSource | undefined,
   actors: ReadonlyMap<string, Actor>,
 ): RungId {
-  const key = sourceTrustKey(source, actors);
-  return key ? rungOf(ledger, key) : FLOOR_RUNG;
+  return weakestRung(
+    citedSources(source).map((cited) => {
+      const key = sourceTrustKey(cited, actors);
+      return key ? rungOf(ledger, key) : FLOOR_RUNG;
+    }),
+  );
+}
+
+/**
+ * The CEILING a node's `source` puts on what it may declare, and the actor that sets
+ * it: the weakest-standing actor among everything cited. The write gate and its
+ * published precondition both ask this, so they cannot disagree about a list.
+ *
+ * `null` is "no ceiling". A citation that names no actor, or claims a record that is
+ * not stored, sets none — alone or in a list — so a list is never held more loosely
+ * than its strictest member would be by itself.
+ */
+export function weakestStanding(
+  ledger: TrustLedger,
+  source: CitedSource | undefined,
+  actors: ReadonlyMap<string, Actor>,
+): { key: ActorKey; rung: RungId } | null {
+  let weakest: { key: ActorKey; rung: RungId } | null = null;
+  for (const key of sourceTrustKeys(source, actors)) {
+    if (sameKey(key, UNATTRIBUTED_KEY)) continue;
+    const rung = rungOf(ledger, key);
+    if (!weakest || rungRank(rung) > rungRank(weakest.rung)) weakest = { key, rung };
+  }
+  return weakest;
 }
 
 /* ------------------------------------------------------------------ *
@@ -707,18 +745,19 @@ export function resultObservations(
   const out: NewObservation[] = [];
   for (const n of neighbours) {
     if (!n) continue;
-    const key = sourceTrustKey(n.source, actors);
-    if (!key || seen.has(keyString(key))) continue;
-    seen.add(keyString(key));
-    out.push({
-      kind: key.kind,
-      id: key.id,
-      type: "corroboration",
-      test: test.title,
-      verdict: filing.verdict,
-      node: n.title,
-      by: filing.by,
-    });
+    for (const key of sourceTrustKeys(n.source, actors)) {
+      if (seen.has(keyString(key))) continue;
+      seen.add(keyString(key));
+      out.push({
+        kind: key.kind,
+        id: key.id,
+        type: "corroboration",
+        test: test.title,
+        verdict: filing.verdict,
+        node: n.title,
+        by: filing.by,
+      });
+    }
   }
   return out;
 }

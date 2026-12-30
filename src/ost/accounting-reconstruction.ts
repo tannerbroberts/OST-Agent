@@ -45,6 +45,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readEvidence } from "../processes/tree.js";
 import type { OstNode } from "./node.js";
+import { citedSources } from "./cited-sources.js";
 
 /**
  * The accounting the reconstruction replays, named by the build that used it.
@@ -119,7 +120,7 @@ export function reconstructOldAccounting(dir: string, tree: readonly OstNode[]):
   // vault names the same node. An arbitrary winner would make the report's
   // `inferredFrom` unstable and therefore undiffable.
   for (const node of tree) {
-    if (node.source && !cited.has(node.source)) cited.set(node.source, node.title);
+    for (const id of citedSources(node.source)) if (!cited.has(id)) cited.set(id, node.title);
   }
 
   const items: ReconstructedItem[] = readEvidence(dir)

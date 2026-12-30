@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A node may cite several sources, so one distillation discharges the whole cluster.** `source`
+  was one string, so a need seen in forty sessions took forty nodes to clear from the unmapped
+  list. It may now be a list, in frontmatter and in `ost_create_node`; every id listed is mapped,
+  and a node with one source is read and written exactly as before. A node is ranked by its
+  WEAKEST citation everywhere a rung is derived from `source`, so a good source cannot promote the
+  weak ones beside it, and one dangling id refuses the whole create. What it does not check is
+  whether the listed records were really distilled: citing many is now cheap.
+
 - **A report counts once, a reading says who it counted, and numbers that disagree are not
   settled by picking one.** Three gaps a fresh agent found on the café vault (2026-12-29).
   Standing counts fold contradicting evidence into a contrary test it is the same report as

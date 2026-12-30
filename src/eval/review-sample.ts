@@ -48,6 +48,7 @@
  * header's "reproduce this exact draw" line true rather than aspirational.
  */
 import { LAYERS, type Layer, type OstNode, type NodeStatus } from "../ost/node.js";
+import { briefSource, type CitedSource } from "../ost/cited-sources.js";
 import type { RungId } from "../knowledge/believability.js";
 import type { CensusDrop, TreeCensus } from "../ost/census.js";
 import { byTitle } from "../processes/tree.js";
@@ -113,7 +114,7 @@ export interface SampledNode {
   bucket: string;
   evidence?: RungId;
   status?: NodeStatus;
-  source?: string;
+  source?: CitedSource;
   /** True when more than one bucket reaches this node; see {@link ReviewSample.multiHomed}. */
   alsoUnder: string[];
 }
@@ -449,7 +450,7 @@ export function formatReviewSample(sample: ReviewSample): string {
         `${Number.isInteger(weight) ? weight : weight.toFixed(2)}`,
     );
     for (const n of sample.drawn.filter((d) => d.bucket === s.bucket && d.layer === s.layer)) {
-      const meta = [n.evidence ?? "no rung declared", n.status ?? "no status", n.source ?? "no source"];
+      const meta = [n.evidence ?? "no rung declared", n.status ?? "no status", briefSource(n.source) || "no source"];
       lines.push(`    ${boxes}  ${n.title}`);
       lines.push(`        ${meta.join(" · ")}`);
       if (n.alsoUnder.length > 0) lines.push(`        also under: ${n.alsoUnder.join(", ")}`);
