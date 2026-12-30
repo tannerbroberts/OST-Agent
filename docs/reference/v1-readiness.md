@@ -3221,9 +3221,12 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,586 tests across 398 files, verified 2026-12-30: `npx tsc --noEmit`
+> *Today:* **met** — 5,595 tests across 399 files, verified 2026-12-30: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
-> The newest file is `test/eval/harness-gate.test.ts` (a telemetry-driven harness change
+> The newest file is `test/skill/rules-match-tools.test.ts` (the shipped commands, the core
+> skill and every skill module name only the parent layers the tools accept, never a wikilink
+> as a definition of done, and never a status or tag the tool stamps itself). Before it,
+> `test/eval/harness-gate.test.ts` (a telemetry-driven harness change
 > merges only if it beats the baseline on held-out tasks beyond the run-to-run noise floor
 > at the stated significance level; see `docs/reference/harness-gate.md`). In that run, in a
 > full clone, the one red file was the conflict-marker hook routes, red identically at
