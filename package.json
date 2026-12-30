@@ -36,7 +36,8 @@
     "typecheck:touched": "tsx scripts/typecheck-touched.ts",
     "harness-gate": "tsx scripts/harness-gate.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prompt:inventory": "tsx scripts/prompt-inventory.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

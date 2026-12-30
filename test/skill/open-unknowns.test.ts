@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { COMMANDS_DIR, renderSkill } from "../../scripts/gen-skill.js";
+import { COMMANDS_DIR, renderSkillWithModules as renderSkill } from "../../scripts/gen-skill.js";
 
 const pass = fs.readFileSync(path.join(COMMANDS_DIR, "ost-pass.md"), "utf8");
 
