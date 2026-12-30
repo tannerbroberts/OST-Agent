@@ -9,14 +9,20 @@ name: Prune prompts
 #
 # Scores come from the gate's ledger (eval/harness-scores.jsonl). Until held-out
 # runs are recorded there, every candidate is reported as unscored, with the
-# harness version it needs runs for, and nothing is removed. Two things make it
-# score on its own:
-#   1. a runner module (PRUNE_RUNNER_MODULE below) exporting runHeldOut(harnessDir),
-#      which plays each held-out task with that harness and records the score;
-#   2. a CLAUDE_CODE_OAUTH_TOKEN secret on this repository, which the runner and
-#      the rewrite step use. Adding it is the operator's decision, because it
-#      spends their usage every week.
+# harness version it needs runs for, and nothing is removed.
 #
+# Runs are played by scripts/held-out-runner.ts, which needs three things this
+# job does not have by default, so on GitHub it normally only scores what the
+# ledger already holds:
+#   1. the held-out task snapshots (repository variable OST_HELDOUT_TASKS, a path
+#      on the runner — they are someone's project and never live in this public
+#      repository);
+#   2. a per-pass spend ceiling (repository variable OST_HELDOUT_PASS_CEILING);
+#   3. a CLAUDE_CODE_OAUTH_TOKEN secret, which the runs and the rewrite step use.
+# Adding any of them is the operator's decision: each pass spends their usage.
+# docs/reference/prompt-pruning.md shows the same run done by hand, where the
+# snapshots are.
+
 # Pull requests opened with the workflow token do not trigger CI, so this job
 # runs the same gates CI runs (tsc, the full suite, bundle) before it opens and
 # merges its own pull request. A red gate stops the merge.
@@ -36,6 +42,8 @@ permissions:
 
 env:
   PRUNE_RUNNER_MODULE: scripts/held-out-runner.ts
+  OST_HELDOUT_TASKS: ${{ vars.OST_HELDOUT_TASKS }}
+  OST_HELDOUT_PASS_CEILING: ${{ vars.OST_HELDOUT_PASS_CEILING }}
 
 jobs:
   prune:
@@ -60,8 +68,10 @@ jobs:
             echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN secret: no shorter versions are proposed and no held-out runs are played; only scores already in the ledger count."
             echo "model=false" >> "$GITHUB_OUTPUT"
           fi
-          if [ -f "$PRUNE_RUNNER_MODULE" ] && [ "$HAS_TOKEN" = "true" ]; then echo "runner=--runner $PRUNE_RUNNER_MODULE" >> "$GITHUB_OUTPUT"; else
-            echo "::notice::No held-out runner at $PRUNE_RUNNER_MODULE (or no token to run it): candidates the ledger has no runs for stay unscored."
+          if [ "$HAS_TOKEN" = "true" ] && [ -n "$OST_HELDOUT_TASKS" ] && [ -d "$OST_HELDOUT_TASKS" ] && [ -n "$OST_HELDOUT_PASS_CEILING" ]; then
+            echo "runner=--runner $PRUNE_RUNNER_MODULE" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No held-out tasks, spend ceiling or token on this runner: candidates the ledger has no runs for stay unscored."
             echo "runner=" >> "$GITHUB_OUTPUT"
           fi
 

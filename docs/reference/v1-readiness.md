@@ -3221,7 +3221,7 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,595 tests across 399 files, verified 2026-12-30: `npx tsc --noEmit`
+> *Today:* **met** — 5,601 tests across 400 files, verified 2026-12-30: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
 > The newest file is `test/skill/rules-match-tools.test.ts` (the shipped commands, the core
 > skill and every skill module name only the parent layers the tools accept, never a wikilink
