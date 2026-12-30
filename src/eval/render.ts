@@ -21,7 +21,7 @@ import { computeCoverageDebt, computeCoveragePairs, computeUnfixedThresholds } f
 import { BELIEVABILITY_LADDER, believabilityRollup } from "../knowledge/believability.js";
 import { COMPRESSION_SURFACES } from "../compression/registry.js";
 import type { PassContext } from "../processes/types.js";
-import { LAYERS, type OstNode } from "../ost/node.js";
+import { AGENT_IDEATED_TAG, LAYERS, type OstNode } from "../ost/node.js";
 import { sightCensus } from "../ost/instrument.js";
 import { formatCensus, SUSPECT_SOURCE_RULE, type TreeCensus } from "../ost/census.js";
 
@@ -749,7 +749,14 @@ export function renderStatus(ctx: PassContext, census: TreeCensus): string {
   let hidden = 0;
   const tree = census.nodes;
   const byLayer = (l: string) => tree.filter((n) => n.layer === l).length;
-  const unvalidated = tree.filter((n) => n.status === "unvalidated").length;
+  // A node the agent wrote carries the #unvalidated tag and, since the tools stamp
+  // only the tag, usually no `status:` at all. Counting the field alone read every
+  // such vault as "0 awaiting review" while every node in it was awaiting review
+  // (eight discovery runs, 2026-12-29). A node counts when its status says so, or
+  // when it has no status and still carries the tag only a promotion removes.
+  const unvalidated = tree.filter(
+    (n) => n.status === "unvalidated" || (n.status === undefined && n.tags.includes(AGENT_IDEATED_TAG)),
+  ).length;
   lines.push(`Vault: ${ctx.dir}`);
   lines.push(`Outcome: ${ctx.config.outcome}`);
   // Derived from LAYERS rather than hand-listed, so a layer added to the model
