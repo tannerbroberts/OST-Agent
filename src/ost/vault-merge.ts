@@ -653,11 +653,27 @@ export async function censusPeerMerge(opts: PeerMergeOptions): Promise<MergeCens
   await g.raw(["fetch", "--no-tags", path.resolve(opts.peerDir), opts.peerRef ?? "HEAD"]);
   const peerSha = (await g.revparse(["FETCH_HEAD"])).trim();
 
+  let mergeError: unknown;
   await g
     .raw(["merge", "--allow-unrelated-histories", "--no-commit", "--no-ff", peerSha])
     // git exits non-zero when it stops on a conflict; that is the normal answer
     // here, not a failure, and the index is what says which paths stopped it.
-    .catch(() => "");
+    .catch((e: unknown) => {
+      mergeError = e;
+      return "";
+    });
+  // But only a conflict is that answer. A merge that never started — a locked
+  // index, a git that was killed under load — also exits non-zero, and swallowing
+  // it reported "nothing conflicted, nothing settled" for an exchange that did
+  // not happen (seen once on CI, 2026-12-30). `--no-commit` leaves MERGE_HEAD in
+  // both the clean and the conflicted case, so its absence means no merge ran.
+  if (mergeError !== undefined) {
+    const merging = await g.raw(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).then(
+      (out) => out.trim().length > 0,
+      () => false,
+    );
+    if (!merging) throw mergeError;
+  }
 
   const unmerged = (await g.raw(["diff", "--name-only", "--diff-filter=U", "-z"]))
     .split("\0")

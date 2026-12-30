@@ -60897,7 +60897,18 @@ async function censusPeerMerge(opts) {
   await g.raw(["checkout", "-B", "local", localSha]);
   await g.raw(["fetch", "--no-tags", path54.resolve(opts.peerDir), opts.peerRef ?? "HEAD"]);
   const peerSha = (await g.revparse(["FETCH_HEAD"])).trim();
-  await g.raw(["merge", "--allow-unrelated-histories", "--no-commit", "--no-ff", peerSha]).catch(() => "");
+  let mergeError;
+  await g.raw(["merge", "--allow-unrelated-histories", "--no-commit", "--no-ff", peerSha]).catch((e) => {
+    mergeError = e;
+    return "";
+  });
+  if (mergeError !== void 0) {
+    const merging = await g.raw(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).then(
+      (out) => out.trim().length > 0,
+      () => false
+    );
+    if (!merging) throw mergeError;
+  }
   const unmerged = (await g.raw(["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0").filter((f) => f.length > 0);
   const conflictedSet = new Set(unmerged);
   const staged = (await g.raw(["diff", "--cached", "--name-only", "--diff-filter=A", "-z", localSha])).split("\0").filter((f) => f.length > 0 && !conflictedSet.has(f));
