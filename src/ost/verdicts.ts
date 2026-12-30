@@ -49,6 +49,18 @@ export interface VerdictEntry {
   /** The test's bar as it stood when the verdict was given (`[bar: at least 6 of 10]`). */
   bar?: string;
   /**
+   * Who or what the reading counted (`[counted: 10 regulars who opted in]`), so a
+   * reader can check it against the people the bar names. A reading over the
+   * wrong people answers a different question (2026-12-29 cold-agent run).
+   */
+  counted?: string;
+  /**
+   * Reports whose numbers do not line up with the reading or with each other
+   * (`[conflicts: …]`). A verdict naming any is `inconclusive` by construction:
+   * which count is right is a person's to say, not the judge's to pick.
+   */
+  conflicts?: string[];
+  /**
    * The test's evidence version this verdict was given against, when the line
    * says. Absent on lines written before versions existed.
    */
@@ -58,7 +70,7 @@ export interface VerdictEntry {
 const LINE =
   /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
 /** A trailing `[key: value]` — the structured parts of a verdict, read from the end. */
-const TRAILER = /\s\[(weighed|reading|bar): ([^\]]+)\]$/;
+const TRAILER = /\s\[(weighed|reading|bar|counted|conflicts): ([^\]]+)\]$/;
 
 /** Parse one list entry (without its leading `- `). Null when it is not a verdict line. */
 export function parseVerdictLine(entry: string, source: VerdictSource): VerdictEntry | null {
@@ -73,9 +85,14 @@ export function parseVerdictLine(entry: string, source: VerdictSource): VerdictE
   let weighed: string[] = [];
   let reading: string | undefined;
   let bar: string | undefined;
+  let counted: string | undefined;
+  let conflicts: string[] | undefined;
+  const list = (x: string) => x.split(";").map((y) => y.trim()).filter(Boolean);
   for (let t = TRAILER.exec(note); t; t = TRAILER.exec(note)) {
-    if (t[1] === "weighed") weighed = t[2].split(";").map((x) => x.trim()).filter(Boolean);
+    if (t[1] === "weighed") weighed = list(t[2]);
+    else if (t[1] === "conflicts") conflicts = list(t[2]);
     else if (t[1] === "reading") reading = t[2].trim();
+    else if (t[1] === "counted") counted = t[2].trim();
     else bar = t[2].trim();
     note = note.slice(0, t.index).trim();
   }
@@ -90,19 +107,26 @@ export function parseVerdictLine(entry: string, source: VerdictSource): VerdictE
     weighed,
     ...(reading ? { reading } : {}),
     ...(bar ? { bar } : {}),
+    ...(counted ? { counted } : {}),
+    ...(conflicts && conflicts.length ? { conflicts } : {}),
     ...(version !== undefined ? { evidenceVersion: Number(version) } : {}),
   };
 }
 
 /** Format one verdict line (without its leading `- `). The inverse of {@link parseVerdictLine}. */
-export function formatVerdictLine(v: Omit<VerdictEntry, "weighed"> & { weighed?: readonly string[] }): string {
+export function formatVerdictLine(
+  v: Omit<VerdictEntry, "weighed" | "conflicts"> & { weighed?: readonly string[]; conflicts?: readonly string[] },
+): string {
   const verb = v.source === "person" ? "ran" : "judged";
   const version = v.evidenceVersion !== undefined ? `, evidence v${v.evidenceVersion}` : "";
   const clean = (x: string) => x.replace(/[\[\]\n]/g, " ").replace(/\s+/g, " ").trim();
   const reading = v.reading ? ` [reading: ${clean(v.reading)}]` : "";
+  const counted = v.counted ? ` [counted: ${clean(v.counted)}]` : "";
   const bar = v.bar ? ` [bar: ${clean(v.bar)}]` : "";
+  const list = (xs?: readonly string[]) => (xs ?? []).map((x) => clean(x).replace(/;/g, ",")).filter(Boolean);
+  const conflicts = list(v.conflicts).length ? ` [conflicts: ${list(v.conflicts).join("; ")}]` : "";
   const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.map(clean).join("; ")}]` : "";
-  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version}) — ${v.note}${reading}${bar}${weighed}`;
+  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version}) — ${v.note}${reading}${counted}${bar}${conflicts}${weighed}`;
 }
 
 export interface VerdictRecord {

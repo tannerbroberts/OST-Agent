@@ -17694,13 +17694,13 @@ function _array(Class2, element, params) {
   });
 }
 function _custom(Class2, fn, _params) {
-  const norm = normalizeParams(_params);
-  norm.abort ?? (norm.abort = true);
+  const norm2 = normalizeParams(_params);
+  norm2.abort ?? (norm2.abort = true);
   const schema = new Class2({
     type: "custom",
     check: "custom",
     fn,
-    ...norm
+    ...norm2
   });
   return schema;
 }
@@ -34269,8 +34269,28 @@ function isContrary(test) {
   const a = answerOf(test);
   return !!a && (a.verdict === "refuted" || a.verdict === "inconclusive");
 }
+function norm(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function sameReport(evidence, cites) {
+  const e = norm(evidence);
+  if (!e) return false;
+  return cites.some((c3) => {
+    const k2 = norm(c3);
+    if (!k2) return false;
+    if (k2 === e) return true;
+    const [short, long] = k2.length <= e.length ? [k2, e] : [e, k2];
+    return short.length >= 12 && ` ${long} `.includes(` ${short} `);
+  });
+}
 function contraryBeneath(tree) {
   const index = new Map(tree.map((n) => [n.title, n]));
+  const citesOf = /* @__PURE__ */ new Map();
+  for (const n of tree) {
+    if (!isContrary(n)) continue;
+    const a = answerOf(n);
+    citesOf.set(n.title, a ? a.weighed : []);
+  }
   const memo = /* @__PURE__ */ new Map();
   const visiting = /* @__PURE__ */ new Set();
   const walk2 = (title) => {
@@ -34282,7 +34302,7 @@ function contraryBeneath(tree) {
     visiting.add(title);
     if (isContrary(node2)) out.add(node2.title);
     if (node2.status !== "deferred") {
-      for (const e of contradictingEvidence(node2)) out.add(e);
+      if (!isContrary(node2)) for (const e of contradictingEvidence(node2)) out.add(e);
       for (const child of node2.links) for (const t2 of walk2(child)) out.add(t2);
     }
     visiting.delete(title);
@@ -34290,8 +34310,13 @@ function contraryBeneath(tree) {
     return out;
   };
   const result = /* @__PURE__ */ new Map();
-  for (const n of tree) result.set(n.title, [...walk2(n.title)].sort());
+  for (const n of tree) result.set(n.title, onceEach(walk2(n.title), citesOf));
   return result;
+}
+function onceEach(items, citesOf) {
+  const tests = [...items].filter((i2) => citesOf.has(i2));
+  const cites = tests.flatMap((t2) => citesOf.get(t2) ?? []);
+  return [...items].filter((i2) => citesOf.has(i2) || !sameReport(i2, cites)).sort();
 }
 function openStandings(tree) {
   const beneath = contraryBeneath(tree);
@@ -34354,7 +34379,7 @@ function liveNodes(tree) {
 
 // src/ost/verdicts.ts
 var LINE3 = /^(\d{4}-\d{2}-\d{2}) \*\*([a-z]+)\*\* \((ran|judged) by (.+?)(?:, evidence v(\d+))?\) — (.+)$/;
-var TRAILER = /\s\[(weighed|reading|bar): ([^\]]+)\]$/;
+var TRAILER = /\s\[(weighed|reading|bar|counted|conflicts): ([^\]]+)\]$/;
 function parseVerdictLine(entry, source) {
   const m = LINE3.exec(entry.trim());
   if (!m) return null;
@@ -34365,9 +34390,14 @@ function parseVerdictLine(entry, source) {
   let weighed = [];
   let reading2;
   let bar;
+  let counted;
+  let conflicts2;
+  const list2 = (x2) => x2.split(";").map((y2) => y2.trim()).filter(Boolean);
   for (let t2 = TRAILER.exec(note); t2; t2 = TRAILER.exec(note)) {
-    if (t2[1] === "weighed") weighed = t2[2].split(";").map((x2) => x2.trim()).filter(Boolean);
+    if (t2[1] === "weighed") weighed = list2(t2[2]);
+    else if (t2[1] === "conflicts") conflicts2 = list2(t2[2]);
     else if (t2[1] === "reading") reading2 = t2[2].trim();
+    else if (t2[1] === "counted") counted = t2[2].trim();
     else bar = t2[2].trim();
     note = note.slice(0, t2.index).trim();
   }
@@ -34382,6 +34412,8 @@ function parseVerdictLine(entry, source) {
     weighed,
     ...reading2 ? { reading: reading2 } : {},
     ...bar ? { bar } : {},
+    ...counted ? { counted } : {},
+    ...conflicts2 && conflicts2.length ? { conflicts: conflicts2 } : {},
     ...version2 !== void 0 ? { evidenceVersion: Number(version2) } : {}
   };
 }
@@ -34390,9 +34422,12 @@ function formatVerdictLine(v) {
   const version2 = v.evidenceVersion !== void 0 ? `, evidence v${v.evidenceVersion}` : "";
   const clean3 = (x2) => x2.replace(/[\[\]\n]/g, " ").replace(/\s+/g, " ").trim();
   const reading2 = v.reading ? ` [reading: ${clean3(v.reading)}]` : "";
+  const counted = v.counted ? ` [counted: ${clean3(v.counted)}]` : "";
   const bar = v.bar ? ` [bar: ${clean3(v.bar)}]` : "";
+  const list2 = (xs) => (xs ?? []).map((x2) => clean3(x2).replace(/;/g, ",")).filter(Boolean);
+  const conflicts2 = list2(v.conflicts).length ? ` [conflicts: ${list2(v.conflicts).join("; ")}]` : "";
   const weighed = v.weighed && v.weighed.length ? ` [weighed: ${v.weighed.map(clean3).join("; ")}]` : "";
-  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version2}) \u2014 ${v.note}${reading2}${bar}${weighed}`;
+  return `${v.on} **${v.verdict}** (${verb} by ${v.by}${version2}) \u2014 ${v.note}${reading2}${counted}${bar}${conflicts2}${weighed}`;
 }
 function readVerdicts(node2) {
   const body = node2.body ?? "";
@@ -34533,6 +34568,13 @@ function compareReading(bar, reading2) {
   if (!Number.isFinite(left) || !Number.isFinite(right)) return "unknown";
   const ok = b3.op === ">=" ? left >= right : b3.op === ">" ? left > right : b3.op === "<=" ? left <= right : b3.op === "<" ? left < right : left === right;
   return ok ? "meets" : "misses";
+}
+function countedAgreesWithReading(reading2, counted) {
+  const r2 = parseReading(reading2);
+  const NAMED = /(?<![\w.\-\/:])(\d[\d,]*|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred)(?![\w.\-\/:])/gi;
+  const named = [...counted.matchAll(NAMED)].map((m) => num(m[1])).filter(Number.isFinite);
+  if (!r2 || r2.of === void 0 || named.length === 0) return { agrees: true, named };
+  return { agrees: named.includes(r2.of), readingOf: r2.of, named };
 }
 
 // src/eval/coverage.ts
@@ -42551,6 +42593,7 @@ var OST_RULESET = {
     "When evidence arrives that bears on an existing node \u2014 supporting or contradicting it \u2014 attach it with `ost_add_evidence`, saying whether it supports, contradicts or leaves unclear what the node claims (judged against the claim, not against whether its test passed). That raises the test's evidence version and REOPENS every verdict resting on it, a person's included: a verdict names the version it was given against, and one older than the test's current version stops counting until it is reconsidered. The tests waiting are listed in `ost_next_work`'s `verdictsToReconsider`, which blocks `done`. Reconsider each by reading everything it now rests on and judging again; never restate the old verdict without reading what changed.",
     "Back off a decision when small contrary results pile up beneath it. When two or more contrary items anywhere beneath an Opportunity, Solution or Assumption \u2014 tests answering `refuted` or `inconclusive`, and evidence attached as `contradicts` \u2014 exceed what its last review saw, its standing is open: it is listed in `ost_next_work`'s `standingToReconsider`, which blocks `done`, and a Solution in that state does not clear its build gate. Review it with `ost_review_standing` \u2014 keep, revise or drop \u2014 naming every contrary item beneath it; the review is refused if one is missing. Each may be minor on its own; judge them together against what the node claims. The next contrary item beneath reopens the question.",
     "Check your own reasoning before you write a verdict, a standing review or a new test, and again before you call a pass done. (1) Does the measure match the claim? Name what the node above the test claims and ask whether passing the bar would actually show it: opting in is not using, saying yes is not doing, a click is not a purchase. If the measure is a stand-in, say so, and write the belief the tree was holding only implicitly as its own Assumption, with a test that could come back refuted. (2) Weigh what does not fit. Look for the evidence that cuts against the current answer before the evidence that supports it, and attach it with `ost_add_evidence` as `contradicts` instead of explaining it away; never file contrary evidence as `unclear` to keep a decision standing. (3) Try to break your own conclusion. Before recording it, state what reading or report would make it wrong, and check whether the tree already holds one. (4) Say what you guessed. Where you filled a gap (a source, a bar you set, a reading of someone's report), say so in the node or the reasoning, with how sure you are, so the next reader checks it instead of inheriting it. A conclusion that has not survived these four is not ready to write down.",
+    "Read the numbers before you trust them. (5) Who was counted? A reading answers a bar only if it counts the people the bar names: 2 of the 10 who opted in is not 2 of the 10 who opted in and came in that week. Say who you counted in `counted`; where it is not who the bar names, the verdict is `inconclusive` and the difference goes in `uncovered`. Never compare a reading over one group with a bar over another. (6) Do the reports agree? When two reports' numbers do not line up (7 of 10 said yes at the till, but a later report speaks of 10 who opted in), do not pick one, average them or explain the gap away: name both in `conflicts` (the verdict can then only be `inconclusive`) and ask the person who gave them which is right. (7) Count each report once. A report that is a run of a test is that test's verdict; do not also attach it as contradicting evidence. Where a verdict rests on evidence already attached, name that evidence in `weighed` in the same words, so the tree counts the two as one report.",
     "Ask of every assumption, before reaching for an interview: could the repository answer this? A feasibility assumption about code \u2014 whether a guard refuses, whether a path resolves, whether an exit code is what the node claims \u2014 is settled by a spec file in minutes and does not need anybody's afternoon. Reaching for a customer study when the answer is on disk spends the scarcest resource in the process on a question that was never about customers.",
     "Every test must name one of two things: an `instrument` \u2014 a single spec-file command whose exit code answers it \u2014 or the person who is irreducibly the measurement. Either one covers its solution: coverage is evidence-agnostic, so a goal that has nothing to do with code is covered by tests people answer. A test that names neither is refused at the tool boundary, and that refusal is the point: prose states what would count as an answer, an instrument IS the answer, run, and a test with only a threshold can be settled by nobody but a person finding the time. That is how a tree comes to hold hundreds of tests and hand its builder nothing.",
     "Go back and re-write the tests that were written before this rule. A test with a threshold and no runnable form is not finished work, it is debt, and `ost_set_instrument` is how it gets paid: read the test's own threshold and write the command that would settle it. This is giving an existing question a runnable form, not inventing a new question, so the test keeps its identity and its history.",
@@ -45535,7 +45578,7 @@ var ASSUMPTION_PLACEMENT = {
     "When evidence arrives that bears on an existing",
     "Back off a decision when small contrary results pile up"
   ],
-  "ost-rules-self-check": ["Check your own reasoning before you write"],
+  "ost-rules-self-check": ["Check your own reasoning before you write", "Read the numbers before you trust them"],
   "ost-rules-instruments": [
     "Every test must name one of two things",
     "Go back and re-write the tests that were written before this rule",
@@ -45708,7 +45751,7 @@ ${bullets(placed("assumptionRules", ASSUMPTION_PLACEMENT, "ost-rules-verdicts"))
     sections: [
       {
         id: "rule",
-        body: () => `## The four checks
+        body: () => `## The checks
 
 A bare "it passed" is an opinion, and a tree of opinions is superstition. These checks are how a conclusion earns its place in the tree.
 
@@ -52180,6 +52223,8 @@ function recordResult(vaultDir, filing) {
   const bar = barOf(current);
   const reading2 = (filing.reading ?? "").trim();
   const cites = (filing.cites ?? []).map((c3) => c3.trim().replace(/[;\[\]]/g, ",")).filter(Boolean);
+  const counted = (filing.counted ?? "").trim();
+  if (counted && reading2) assertCountedAgrees(reading2, counted);
   const line = `- ${formatVerdictLine({
     source: "person",
     on,
@@ -52187,6 +52232,7 @@ function recordResult(vaultDir, filing) {
     by,
     note,
     ...reading2 ? { reading: reading2 } : {},
+    ...counted ? { counted } : {},
     ...reading2 && bar ? { bar } : {},
     weighed: cites,
     ...version2 > 0 ? { evidenceVersion: version2 } : {}
@@ -52234,6 +52280,19 @@ function recordJudgement(vaultDir, filing) {
       `a judgement needs its reading \u2014 what the evidence measures, in the bar's terms (the bar is "${bar}"). A verdict without one cannot be checked against the bar.`
     );
   }
+  const counted = (filing.counted ?? "").trim().replace(/\s+/g, " ");
+  if (!counted) {
+    throw new Error(
+      `a judgement needs \`counted\` \u2014 who or what the reading counted ("10 regulars who opted in"). The bar is "${bar}": a reading answers it only if it counts the people the bar names, and nobody can check that unless it is written down.`
+    );
+  }
+  assertCountedAgrees(reading2, counted);
+  const conflicts2 = (filing.conflicts ?? []).map((c3) => c3.trim()).filter(Boolean);
+  if (conflicts2.length && filing.verdict !== "inconclusive") {
+    throw new Error(
+      `refusing to record "${filing.verdict}": you named ${conflicts2.length} report(s) whose numbers do not line up (${conflicts2.join("; ")}). Do not pick one count over another: say inconclusive, and ask the person who gave them which is right \u2014 their \`ost-agent result\` settles it.`
+    );
+  }
   const cmp = compareReading(bar, reading2);
   if (cmp === "meets" && filing.verdict === "refuted" || cmp === "misses" && filing.verdict === "supported") {
     throw new Error(
@@ -52249,13 +52308,22 @@ function recordJudgement(vaultDir, filing) {
     by,
     note: reasoning,
     reading: reading2,
+    counted,
     bar,
+    ...conflicts2.length ? { conflicts: conflicts2 } : {},
     weighed,
     ...version2 > 0 ? { evidenceVersion: version2 } : {}
   })}`;
   vault.appendUnderSection(filing.test, JUDGEMENTS_HEADING, line, "machine");
   vault.appendUnderSection(filing.test, UNCOVERED_HEADING, `- ${on} (judged ${filing.verdict}) \u2014 ${uncovered}`, "machine");
   return line;
+}
+function assertCountedAgrees(reading2, counted) {
+  const c3 = countedAgreesWithReading(reading2, counted);
+  if (c3.agrees) return;
+  throw new Error(
+    `the reading "${reading2}" counts ${c3.readingOf}, but \`counted\` ("${counted}") names ${c3.named.join(", ")}. Say who the reading's denominator is, so a reader can check it against the bar \u2014 or correct the reading.`
+  );
 }
 function promoteNode(vaultDir, filing) {
   const by = (filing.by ?? "").trim();
@@ -53003,7 +53071,7 @@ ${instruction}`;
     tool({
       name: "ost_judge_test",
       reversibility: "reversible",
-      description: "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on \u2014 any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. The test must already have a fixed bar (its threshold); if it has none, give it one first with `ost_sharpen_test`. Read the bar, read the evidence, state the READING \u2014 what the evidence measures, in the bar's own terms ('7 of 10') \u2014 and say whether it meets the bar: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Where the reading and the bar are both plain quantities the comparison is checked by arithmetic, and a verdict that disagrees with it is refused. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again \u2014 so judge on what is in front of you, and prefer `inconclusive` to a guess.",
+      description: "Record YOUR verdict on an assumption test, reasoned from the evidence it rests on \u2014 any kind: interview notes, a survey export, a dashboard number, a spec's exit code. The test needs a fixed bar (threshold); give it one first with `ost_sharpen_test` if it has none. State the READING in the bar's terms ('7 of 10') and WHO it COUNTED, and say whether it meets the bar: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. A reading that counts other people than the bar names (opted in vs opted in AND came in) does not answer it: say inconclusive. Plain quantities are checked by arithmetic, and a verdict that disagrees is refused. If reports' numbers do not line up, name them in `conflicts`; the verdict can then only be inconclusive. Name every piece of evidence in `weighed` and what is left open in `uncovered`. Written under `## Judgements` as yours: a person's result on the same test outranks it, and it opens a build gate only where ost.config.yaml allows. New evidence on the test or its assumption reopens it, so prefer `inconclusive` to a guess.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -53018,6 +53086,15 @@ ${instruction}`;
             type: "string",
             description: "What the evidence measures, in the bar's terms \u2014 e.g. '7 of 10', '19', '12%'."
           },
+          counted: {
+            type: "string",
+            description: "Who or what the reading counted, e.g. '10 regulars who opted in; how many came in is unknown'."
+          },
+          conflicts: {
+            type: "array",
+            items: { type: "string" },
+            description: "Reports whose numbers do not line up with this reading or each other. Any, and the verdict must be inconclusive."
+          },
           weighed: {
             type: "array",
             items: { type: "string" },
@@ -53025,7 +53102,7 @@ ${instruction}`;
           },
           uncovered: { type: "string", description: "What this evidence does NOT settle \u2014 the part of the threshold left open." }
         },
-        required: ["test", "verdict", "reasoning", "reading", "weighed", "uncovered"]
+        required: ["test", "verdict", "reasoning", "reading", "counted", "weighed", "uncovered"]
       },
       run: async (input) => {
         const line = recordJudgement(dir, {
@@ -53033,12 +53110,14 @@ ${instruction}`;
           verdict: input.verdict,
           reasoning: input.reasoning,
           reading: input.reading,
+          counted: input.counted,
+          conflicts: input.conflicts,
           weighed: input.weighed,
           uncovered: input.uncovered,
           by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`
         });
         return `judged "${input.test}": ${line}
-A person's result on this test, if one is recorded, outranks this judgement.`;
+Check [counted] against [bar]: if they are not the same people, judge again as inconclusive. A person's result outranks this.`;
       }
     }),
     tool({
@@ -53111,7 +53190,7 @@ ${tail2}`;
     tool({
       name: "ost_add_evidence",
       reversibility: "reversible",
-      description: "Attach a piece of evidence to a node after it was created \u2014 the inbox note from a later interview, a survey export, a URL, a person's account in a sentence \u2014 and say whether it supports, contradicts, or leaves unclear what the node CLAIMS. On an Assumption or an AssumptionTest it REOPENS every verdict resting on it. Evidence that contradicts counts on its own toward reopening the node and every node above it (`standingToReconsider`), even when the node's tests still pass \u2014 a test can measure the wrong thing (sign-ups, not use), and the reports beside it are how the tree finds out. Judge `bears` against the claim, not against the test, and never file contrary evidence as `unclear` to keep a decision standing. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
+      description: "Attach evidence to a node after it was created \u2014 a later interview's inbox note, a survey export, a URL, a person's account in a sentence \u2014 saying whether it supports, contradicts, or leaves unclear what the node CLAIMS (judge against the claim, not the test; never file contrary evidence as `unclear` to keep a decision standing). On an Assumption or AssumptionTest it REOPENS every verdict resting on it (a person's too): they appear in `ost_next_work`'s `verdictsToReconsider`; reconsider each with `ost_judge_test`. Contradicting evidence counts toward reopening the node and every node above it (`standingToReconsider`), even while its tests pass. One report counts once: a report that IS a run of a test is that test's verdict, not also evidence; where a verdict rests on this evidence, it names it in `weighed` in the same words, and the two count as one. A node's `source` is fixed at creation, so this is how a test learns of later evidence.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -54505,7 +54584,7 @@ var HUMAN_ONLY_WRITES = [
 var AGENT_WRITE_TOOLS = [
   { tool: "ost_create_node", args: ["title", "layer", "parent", "body", "evidence"], does: "writes a node under its parent (tests also take `threshold` and an `instrument` or `humansRequired`)" },
   { tool: "ost_sharpen_test", args: ["test", "claim", "measure", "threshold", "why"], does: "gives a test a claim, a measure and a bar" },
-  { tool: "ost_judge_test", args: ["test", "verdict", "reasoning", "reading", "weighed", "uncovered"], does: "records the agent's verdict against the bar" },
+  { tool: "ost_judge_test", args: ["test", "verdict", "reasoning", "reading", "counted", "weighed", "uncovered"], does: "records the agent's verdict against the bar; optional `conflicts` names reports whose numbers do not line up, and forces `inconclusive`" },
   { tool: "ost_add_evidence", args: ["title", "evidence", "why", "bears"], does: "attaches later evidence; `bears` is supports, contradicts or unclear" },
   { tool: "ost_review_standing", args: ["node", "decision", "reasoning", "weighed"], does: "keeps, revises or drops a node once contrary items pile up beneath it" },
   { tool: "ost_flag_humans_required", args: ["test", "why"], does: "says only people can answer a test" },
@@ -54569,22 +54648,23 @@ function renderVaultRules() {
     "and a bar with the `ost_sharpen_test` tool (a line under `## Criteria`, and the change in `## History`). Moving a bar",
     "reopens every verdict judged against the old one.",
     "",
-    "**Every verdict shows its basis:** the `reading` (what the evidence measured, in the bar's terms), the `bar` it was",
-    "judged against, and the evidence `weighed`. Where reading and bar are both plain quantities the comparison is checked",
-    "by arithmetic. A verdict with no bar, no reading or no evidence, or whose reading contradicts it, does not open a",
-    "gate and is listed in `ost_next_work`'s `verdictsToGround` until it is grounded.",
+    "**Every verdict shows its basis:** the `reading` (what the evidence measured, in the bar's terms), who it `counted`,",
+    "the `bar` it was judged against, and the evidence `weighed`. Where reading and bar are both plain quantities the",
+    "comparison is checked by arithmetic, and a reading whose denominator is not among the numbers in `counted` is refused.",
+    "A verdict with no bar, no reading or no evidence, or whose reading contradicts it, does not open a gate and is listed",
+    "in `ost_next_work`'s `verdictsToGround` until it is grounded.",
     "",
     `A verdict is one line, \`${VERDICTS.join("` | `")}\`, in this exact shape and nowhere else:`,
     "",
     "```",
     "## Results",
-    `- ${formatVerdictLine({ source: "person", on: "2026-12-28", verdict: "supported", by: "Dana", note: "8 of 10 parents named a teacher-run site", reading: "8 of 10", bar: "at least 6 of 10", weighed: ["Dana's interview notes"] })}`,
+    `- ${formatVerdictLine({ source: "person", on: "2026-12-28", verdict: "supported", by: "Dana", note: "8 of 10 parents named a teacher-run site", reading: "8 of 10", counted: "10 parents at pickup", bar: "at least 6 of 10", weighed: ["Dana's interview notes"] })}`,
     "## Judgements",
-    `- ${formatVerdictLine({ source: "agent", on: "2026-12-28", verdict: "inconclusive", by: "agent:attended", note: "the notes cover one school only", reading: "4 of 6", bar: "at least 6 of 10", weighed: ["INBOX:2026-12-20-interviews.md"], evidenceVersion: 1 })}`,
+    `- ${formatVerdictLine({ source: "agent", on: "2026-12-28", verdict: "inconclusive", by: "agent:attended", note: "the notes cover one school only", reading: "4 of 6", counted: "6 parents at one school", bar: "at least 6 of 10", weighed: ["INBOX:2026-12-20-interviews.md"], evidenceVersion: 1 })}`,
     "```",
     "",
     "- `## Results` is a **person's** verdict, written by `ost-agent result`. It outranks the agent's:",
-    '  `ost-agent result "<test title>" -v supported -r "<reading>" -c "<evidence>" -b "<who ran it>" -n "<what happened>" -u "<what it does not cover>"`',
+    '  `ost-agent result "<test title>" -v supported -r "<reading>" -p "<who was counted>" -c "<evidence>" -b "<who ran it>" -n "<what happened>" -u "<what it does not cover>"`',
     "- `## Judgements` is the **agent's** reasoned verdict, written by the `ost_judge_test` tool, naming the evidence it",
     "  weighed. It answers the test for coverage and done; it opens the build gate only if `ost.config.yaml` sets",
     "  `evidence.agentJudgementsClearGate: true`.",
@@ -54609,6 +54689,10 @@ function renderVaultRules() {
     "(drop defers the node) \u2014 and must name every contrary item beneath the node. The review records how many it saw, so",
     "the next contrary item reopens the question.",
     "",
+    "**One report counts once.** Evidence attached as `contradicts` to a test whose own answer is contrary is part of that",
+    "answer, not a second item. Evidence elsewhere beneath a node that a contrary test's verdict names in `weighed` (in",
+    "the same words) is counted with that test. Evidence beside a test that still passes counts on its own.",
+    "",
     "## Where a new report goes",
     "",
     "Ask first whether the report is a run of an existing test: it measured what that test's measure names, against",
@@ -54622,6 +54706,10 @@ function renderVaultRules() {
     "is not in the tree yet, write that Assumption first. If the report is a number no test measures, write the test",
     "with its bar before recording the report against it, and say that the bar was set after the report arrived.",
     "",
+    "A report is a verdict **or** evidence, never both: recording it as a test's refuted verdict and again as",
+    "`contradicts` evidence would make one report look like two. If a verdict later rests on evidence already attached,",
+    "name that evidence in `weighed` in the same words, so it is counted once.",
+    "",
     "## Checking your own reasoning",
     "",
     "Before you write a verdict, a standing review or a new test, check it the way a careful reviewer would:",
@@ -54634,6 +54722,12 @@ function renderVaultRules() {
     "   the node above it on its own, even while that node's tests still pass.",
     "3. **Try to break your own conclusion.** Say what reading or report would make it wrong, and look for one in the tree.",
     "4. **Say what you guessed**, and how sure you are, so the next reader checks it instead of inheriting it.",
+    "5. **Who was counted?** A reading answers a bar only if it counts the people the bar names: 2 of the 10 who opted in is",
+    "   not 2 of the 10 who opted in and came in that week. Say who you counted in `counted`. If it is not who the bar",
+    "   names, the verdict is `inconclusive` and the difference goes in `uncovered`.",
+    "6. **Do the reports agree?** When two reports' numbers do not line up (7 of 10 said yes, but a later report speaks of",
+    "   10 who opted in), do not pick one, average them or explain the gap away. Name both in `conflicts` (the verdict is",
+    "   then `inconclusive`) and ask the person who gave them which is right; their `ost-agent result` settles it.",
     "",
     "## Sections only the tools write",
     "",
@@ -74870,7 +74964,7 @@ program2.command("result").description("record what happened when a human ran an
 ).requiredOption(
   "-r, --reading <text>",
   `what was measured, in the bar's terms ("7 of 10") \u2014 with the cited evidence, what makes the result checkable`
-).requiredOption("-c, --cites <evidence>", "where the reading came from \u2014 notes, an export, an inbox id; several separated by ';'").option("-e, --evidence <rung>", `raise the test's rung to what the run produced (${BELIEVABILITY_LADDER.map((r2) => r2.id).join(", ")})`).option("--vault <dir>", VAULT_OPTION_HELP).action(
+).requiredOption("-c, --cites <evidence>", "where the reading came from \u2014 notes, an export, an inbox id; several separated by ';'").option("-p, --counted <who>", `who or what the reading counted ("10 regulars who opted in") \u2014 so a reader can check it against the bar's people`).option("-e, --evidence <rung>", `raise the test's rung to what the run produced (${BELIEVABILITY_LADDER.map((r2) => r2.id).join(", ")})`).option("--vault <dir>", VAULT_OPTION_HELP).action(
   (test, opts) => {
     const line = recordResult(opts.vault, {
       test,
@@ -74880,6 +74974,7 @@ program2.command("result").description("record what happened when a human ran an
       uncovered: opts.uncovered,
       reading: opts.reading,
       cites: opts.cites.split(";").map((c3) => c3.trim()).filter(Boolean),
+      counted: opts.counted,
       evidence: opts.evidence
     });
     console.log(`recorded on "${test}": ${line}`);

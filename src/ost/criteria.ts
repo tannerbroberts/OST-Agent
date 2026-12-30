@@ -144,3 +144,27 @@ export function compareReading(bar: string, reading: string): "meets" | "misses"
     b.op === ">=" ? left >= right : b.op === ">" ? left > right : b.op === "<=" ? left <= right : b.op === "<" ? left < right : left === right;
   return ok ? "meets" : "misses";
 }
+
+/**
+ * Does `counted` — who the reading counted, in the writer's words — agree with
+ * the reading's own denominator? "2 of 10" over "8 regulars who came in" counts
+ * different people than it says it did. Checked only where both are plain: the
+ * reading names "of N" and `counted` names at least one number. Any number in
+ * `counted` equal to N agrees ("the 10 regulars who opted in, over 2 weeks").
+ * The question this cannot answer — whether those are the people the BAR names
+ * — is the judge's, and the verdict line puts `counted` beside `bar` for it.
+ */
+export function countedAgreesWithReading(reading: string, counted: string): { agrees: boolean; readingOf?: number; named: number[] } {
+  const r = parseReading(reading);
+  // Digits, or number words from two up: "each one" and "none of them" are not a
+  // headcount, and neither is a number inside a date or range ("Dec 1-7").
+  const NAMED = /(?<![\w.\-\/:])(\d[\d,]*|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|hundred)(?![\w.\-\/:])/gi;
+  const named = [...counted.matchAll(NAMED)].map((m) => num(m[1])).filter(Number.isFinite);
+  if (!r || r.of === undefined || named.length === 0) return { agrees: true, named };
+  return { agrees: named.includes(r.of), readingOf: r.of, named };
+}
+
+/** The denominator a bar names ("at least 6 of 10" → 10), when it names one. */
+export function barDenominator(bar: string): number | undefined {
+  return parseBar(bar)?.of;
+}

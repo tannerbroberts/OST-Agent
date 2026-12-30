@@ -83,6 +83,7 @@ const judge = (verdict: "supported" | "refuted" | "inconclusive" = "supported") 
     verdict,
     reasoning: "7 of the 10 interview notes name a teacher-run site first",
     reading: verdict === "refuted" ? "3 of 10" : "7 of 10",
+    counted: "10 parents interviewed at one school",
     weighed: ["INBOX:2026-12-20-interviews.md"],
     uncovered: "parents outside one school",
   });
@@ -126,7 +127,7 @@ describe("the agent judges; a person outranks", () => {
 
   test("a judgement must name the evidence it weighed", async () => {
     await expect(
-      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "seems right", reading: "7 of 10", weighed: [], uncovered: "x" }),
+      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "seems right", reading: "7 of 10", counted: "10 parents", weighed: [], uncovered: "x" }),
     ).rejects.toThrow(/evidence it weighed/);
   });
 
@@ -240,7 +241,7 @@ describe("criteria first, and every verdict shows its basis", () => {
   });
 
   test("the agent cannot judge a test that has no bar; sharpening gives it one in the open", async () => {
-    const ask = { test: LOOSE, verdict: "supported", reasoning: "they liked it", reading: "4 of 5", weighed: ["INBOX:pickup.md"], uncovered: "one school" };
+    const ask = { test: LOOSE, verdict: "supported", reasoning: "they liked it", reading: "4 of 5", counted: "5 parents at pickup", weighed: ["INBOX:pickup.md"], uncovered: "one school" };
     await expect(call("ost_judge_test", ask)).rejects.toThrow(/no fixed bar/);
     const out = await call("ost_sharpen_test", {
       test: LOOSE,
@@ -258,7 +259,7 @@ describe("criteria first, and every verdict shows its basis", () => {
 
   test("a judgement whose reading contradicts its verdict is refused, by arithmetic", async () => {
     await expect(
-      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "close enough", reading: "4 of 10", weighed: ["INBOX:x.md"], uncovered: "u" }),
+      call("ost_judge_test", { test: TEST, verdict: "supported", reasoning: "close enough", reading: "4 of 10", counted: "10 parents", weighed: ["INBOX:x.md"], uncovered: "u" }),
     ).rejects.toThrow(/misses the bar/);
   });
 
@@ -286,5 +287,74 @@ describe("criteria first, and every verdict shows its basis", () => {
     });
     expect(hasVerdict(node(TEST))).toBe(false);
     expect(computeNextWork(v, dir, 1).verdictsToReconsider).toContain(TEST);
+  });
+});
+
+/**
+ * The two number gaps a cold agent found on 2026-12-29: nothing said what to do
+ * when reports' numbers disagree, and nothing checked that a reading counts the
+ * people its bar names.
+ */
+describe("a verdict says who it counted, and does not pick between numbers that disagree", () => {
+  const base = { test: TEST, reasoning: "read the notes against the bar", weighed: ["INBOX:2026-12-20-interviews.md"], uncovered: "one school" };
+
+  test("a judgement must say who its reading counted, and the line carries it beside the bar", async () => {
+    await expect(call("ost_judge_test", { ...base, verdict: "supported", reading: "7 of 10" })).rejects.toThrow(/counted/);
+    const out = await call("ost_judge_test", { ...base, verdict: "supported", reading: "7 of 10", counted: "10 parents at one school's pickup" });
+    expect(out).toContain("[counted: 10 parents at one school's pickup]");
+    expect(out).toMatch(/Check \[counted\] against \[bar\]/);
+    const entry = currentVerdict(node(TEST))!;
+    expect(entry.counted).toBe("10 parents at one school's pickup");
+    expect(entry.bar).toBeTruthy();
+  });
+
+  test("a reading whose denominator is not who it says it counted is refused", async () => {
+    await expect(
+      call("ost_judge_test", { ...base, verdict: "refuted", reading: "2 of 10", counted: "8 regulars who came in that week" }),
+    ).rejects.toThrow(/counts 10, but `counted`/);
+    // The same people, named with a number and a date range, agree.
+    await call("ost_judge_test", { ...base, verdict: "refuted", reading: "2 of 10", counted: "the 10 who opted in, Dec 1-7" });
+  });
+
+  test("a person's result can say who it counted, and is held to the same arithmetic", () => {
+    expect(() =>
+      recordResult(dir, { test: TEST, verdict: "supported", reading: "7 of 10", counted: "12 parents", cites: ["notes"], note: "n", by: "Tanner", uncovered: "u" }),
+    ).toThrow(/counts 10/);
+    const line = recordResult(dir, { test: TEST, verdict: "supported", reading: "7 of 10", counted: "10 parents", cites: ["notes"], note: "n", by: "Tanner", uncovered: "u" });
+    expect(line).toContain("[counted: 10 parents]");
+  });
+
+  test("reports whose numbers do not line up force inconclusive, and are named on the line", async () => {
+    const conflicts = ["till tally: 7 of 10 said yes", "week-one report: 10 regulars opted in"];
+    await expect(
+      call("ost_judge_test", { ...base, verdict: "refuted", reading: "2 of 10", counted: "10 regulars said to have opted in", conflicts }),
+    ).rejects.toThrow(/do not line up/);
+    const out = await call("ost_judge_test", {
+      ...base,
+      verdict: "inconclusive",
+      reading: "2 of 10",
+      counted: "10 regulars said to have opted in",
+      conflicts,
+    });
+    expect(out).toContain("[conflicts: till tally: 7 of 10 said yes; week-one report: 10 regulars opted in]");
+    expect(currentVerdict(node(TEST))!.conflicts).toEqual(conflicts);
+  });
+
+  test("the new parts round-trip, and a line without them still parses", () => {
+    const v1 = {
+      source: "agent" as const,
+      on: "2026-12-30",
+      verdict: "inconclusive" as const,
+      by: "agent:attended",
+      note: "the counts disagree",
+      reading: "2 of 10",
+      counted: "10 regulars said to have opted in",
+      bar: "at least 5 of 10",
+      conflicts: ["till tally 7 of 10", "week-one report 10"],
+      weighed: ["INBOX:a.md"],
+    };
+    expect(parseVerdictLine(formatVerdictLine(v1), "agent")).toEqual(v1);
+    const old = "2026-12-28 **supported** (ran by Tanner) — fine [reading: 7 of 10] [bar: at least 6 of 10] [weighed: notes]";
+    expect(parseVerdictLine(old, "person")).not.toHaveProperty("counted");
   });
 });

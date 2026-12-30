@@ -233,7 +233,7 @@ ${renderRouting()}
 4. **Surface assumptions** for each \`solutionsMissingAssumptions\` entry, and give tests a runnable answer for \`solutionsMissingInstruments\`.
 5. **Keep verdicts honest** for \`verdictsToReconsider\`, \`verdictsToGround\`, \`standingToReconsider\` and \`assumptionWork\`, and **repair hygiene issues**. Never delete — flag for a human.
 6. **Explore open unknowns** — discretionary, only after 1–5 are clear, and it never blocks \`done\`.
-7. **Check your own reasoning before any verdict, standing review or new test, and before you call the pass done** — the four checks are in \`ost-rules-self-check\`: does the measure match the claim, what does not fit, what would make you wrong, what you guessed.
+7. **Check your own reasoning before any verdict, standing review or new test, and before you call the pass done** — the checks are in \`ost-rules-self-check\`: does the measure match the claim, what does not fit, what would make you wrong, what you guessed, who a reading counted, whether reports' numbers agree, and that each report counts once.
 8. Writes auto-commit. Re-run \`ost_next_work\` to confirm what remains, and report a short summary of what you created, which unknowns you advanced or deferred, and what a human should review. Unknowns still open are a normal ending, not a failure.
 
 ${omissionBlock()}## You MUST

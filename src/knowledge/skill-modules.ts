@@ -141,7 +141,7 @@ export const ASSUMPTION_PLACEMENT: Readonly<Record<string, readonly string[]>> =
     "When evidence arrives that bears on an existing",
     "Back off a decision when small contrary results pile up",
   ],
-  "ost-rules-self-check": ["Check your own reasoning before you write"],
+  "ost-rules-self-check": ["Check your own reasoning before you write", "Read the numbers before you trust them"],
   "ost-rules-instruments": [
     "Every test must name one of two things",
     "Go back and re-write the tests that were written before this rule",
@@ -339,7 +339,7 @@ export const SKILL_MODULES: readonly SkillModule[] = [
       {
         id: "rule",
         body: () =>
-          `## The four checks\n\nA bare \"it passed\" is an opinion, and a tree of opinions is superstition. These checks are how a conclusion earns its place in the tree.\n\n${bullets(placed("assumptionRules", ASSUMPTION_PLACEMENT, "ost-rules-self-check"))}`,
+          `## The checks\n\nA bare \"it passed\" is an opinion, and a tree of opinions is superstition. These checks are how a conclusion earns its place in the tree.\n\n${bullets(placed("assumptionRules", ASSUMPTION_PLACEMENT, "ost-rules-self-check"))}`,
       },
     ],
   },

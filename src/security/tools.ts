@@ -1761,7 +1761,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
       name: "ost_judge_test",
       reversibility: "reversible",
       description:
-        "Record YOUR verdict on an assumption test, reached by reasoning over the evidence it rests on — any kind of evidence: interview notes, a survey export, a number someone read off a dashboard, a spec's exit code, a web source. The test must already have a fixed bar (its threshold); if it has none, give it one first with `ost_sharpen_test`. Read the bar, read the evidence, state the READING — what the evidence measures, in the bar's own terms ('7 of 10') — and say whether it meets the bar: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. Where the reading and the bar are both plain quantities the comparison is checked by arithmetic, and a verdict that disagrees with it is refused. Name every piece of evidence you weighed in `weighed` (evidence ids, node titles, or named sources) and what it leaves open in `uncovered`. The verdict is written under `## Judgements`, labelled as yours, never as a person's: a person's recorded result on the same test outranks it, and it opens a build gate only where the operator has allowed that in ost.config.yaml. It counts as the test's answer for coverage and `done`. When new evidence later lands on the test or its assumption, your verdict is reopened and you will be asked to judge again — so judge on what is in front of you, and prefer `inconclusive` to a guess.",
+        "Record YOUR verdict on an assumption test, reasoned from the evidence it rests on — any kind: interview notes, a survey export, a dashboard number, a spec's exit code. The test needs a fixed bar (threshold); give it one first with `ost_sharpen_test` if it has none. State the READING in the bar's terms ('7 of 10') and WHO it COUNTED, and say whether it meets the bar: `supported`, `refuted`, or `inconclusive` when the evidence cannot settle it. A reading that counts other people than the bar names (opted in vs opted in AND came in) does not answer it: say inconclusive. Plain quantities are checked by arithmetic, and a verdict that disagrees is refused. If reports' numbers do not line up, name them in `conflicts`; the verdict can then only be inconclusive. Name every piece of evidence in `weighed` and what is left open in `uncovered`. Written under `## Judgements` as yours: a person's result on the same test outranks it, and it opens a build gate only where ost.config.yaml allows. New evidence on the test or its assumption reopens it, so prefer `inconclusive` to a guess.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -1776,6 +1776,15 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
             type: "string",
             description: "What the evidence measures, in the bar's terms — e.g. '7 of 10', '19', '12%'.",
           },
+          counted: {
+            type: "string",
+            description: "Who or what the reading counted, e.g. '10 regulars who opted in; how many came in is unknown'.",
+          },
+          conflicts: {
+            type: "array",
+            items: { type: "string" },
+            description: "Reports whose numbers do not line up with this reading or each other. Any, and the verdict must be inconclusive.",
+          },
           weighed: {
             type: "array",
             items: { type: "string" },
@@ -1783,13 +1792,15 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
           },
           uncovered: { type: "string", description: "What this evidence does NOT settle — the part of the threshold left open." },
         },
-        required: ["test", "verdict", "reasoning", "reading", "weighed", "uncovered"],
+        required: ["test", "verdict", "reasoning", "reading", "counted", "weighed", "uncovered"],
       },
       run: async (input: {
         test: string;
         verdict: Verdict;
         reasoning: string;
         reading: string;
+        counted: string;
+        conflicts?: string[];
         weighed: string[];
         uncovered: string;
       }) => {
@@ -1800,11 +1811,13 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
           verdict: input.verdict,
           reasoning: input.reasoning,
           reading: input.reading,
+          counted: input.counted,
+          conflicts: input.conflicts,
           weighed: input.weighed,
           uncovered: input.uncovered,
           by: `agent${ctx.surface ? `:${ctx.surface}` : ""}`,
         });
-        return `judged "${input.test}": ${line}\nA person's result on this test, if one is recorded, outranks this judgement.`;
+        return `judged "${input.test}": ${line}\nCheck [counted] against [bar]: if they are not the same people, judge again as inconclusive. A person's result outranks this.`;
       },
     }),
 
@@ -1888,7 +1901,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
       name: "ost_add_evidence",
       reversibility: "reversible",
       description:
-        "Attach a piece of evidence to a node after it was created — the inbox note from a later interview, a survey export, a URL, a person's account in a sentence — and say whether it supports, contradicts, or leaves unclear what the node CLAIMS. On an Assumption or an AssumptionTest it REOPENS every verdict resting on it. Evidence that contradicts counts on its own toward reopening the node and every node above it (`standingToReconsider`), even when the node's tests still pass — a test can measure the wrong thing (sign-ups, not use), and the reports beside it are how the tree finds out. Judge `bears` against the claim, not against the test, and never file contrary evidence as `unclear` to keep a decision standing. A node's `source` is fixed at creation, so this is the only way a test learns of evidence that arrived later. Use it whenever evidence you are mapping bears on an existing assumption or test, whether it supports or contradicts the current verdict: every verdict on the affected tests (a person's or yours) becomes stale and stops counting until someone reconsiders it, and those tests appear in `ost_next_work`'s `verdictsToReconsider`. Reconsider each with `ost_judge_test`.",
+        "Attach evidence to a node after it was created — a later interview's inbox note, a survey export, a URL, a person's account in a sentence — saying whether it supports, contradicts, or leaves unclear what the node CLAIMS (judge against the claim, not the test; never file contrary evidence as `unclear` to keep a decision standing). On an Assumption or AssumptionTest it REOPENS every verdict resting on it (a person's too): they appear in `ost_next_work`'s `verdictsToReconsider`; reconsider each with `ost_judge_test`. Contradicting evidence counts toward reopening the node and every node above it (`standingToReconsider`), even while its tests pass. One report counts once: a report that IS a run of a test is that test's verdict, not also evidence; where a verdict rests on this evidence, it names it in `weighed` in the same words, and the two count as one. A node's `source` is fixed at creation, so this is how a test learns of later evidence.",
       inputSchema: {
         type: "object",
         additionalProperties: false,
