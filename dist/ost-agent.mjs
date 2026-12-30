@@ -61764,8 +61764,11 @@ async function readCommittedRecord(repoRoot, window2 = {}) {
   }
   const shallow = (await git7.raw(["rev-parse", "--is-shallow-repository"]).catch(() => "false")).trim() === "true";
   const format2 = `${RS}%H${FS}%an${FS}%ae${FS}%s${FS}%b${FS}`;
-  const commits = parseLog(await git7.raw(["log", `-n${w.commits}`, `--format=${format2}`, "--name-only"]));
-  const scanned = parseLog(await git7.raw(["log", `-n${w.scan}`, `--format=${format2}`, "--name-only"]));
+  const log = parseLog(
+    await git7.raw(["log", `-n${Math.max(w.commits, w.scan)}`, `--format=${format2}`, "--name-only"])
+  );
+  const commits = log.slice(0, w.commits);
+  const scanned = log.slice(0, w.scan);
   const prs = [];
   const seen = /* @__PURE__ */ new Set();
   for (const c3 of scanned) {
