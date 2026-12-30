@@ -35,13 +35,14 @@
  * other hygiene rule.
  */
 import { claimsStoredEvidence } from "../processes/tree.js";
+import { citedSources, type CitedSource } from "./cited-sources.js";
 
 /** The minimal node shape this module reads — matches `OstNode` structurally. */
 export interface ExtentNode {
   title: string;
   layer: string;
   links: readonly string[];
-  source?: string;
+  source?: CitedSource;
 }
 
 /** One flagged pair, in the shape `detectHygiene`'s `take` consumes. */
@@ -86,7 +87,7 @@ export function evidenceExtents(nodes: readonly ExtentNode[]): Map<string, Reado
     if (visiting.has(node.title)) return new Set();
     visiting.add(node.title);
     const extent = new Set<string>();
-    if (claimsStoredEvidence(node.source)) extent.add(node.source);
+    for (const cited of citedSources(node.source)) if (claimsStoredEvidence(cited)) extent.add(cited);
     for (const link of node.links) {
       const child = index.get(link);
       if (!child) continue; // dangling link — `check` owns reporting that

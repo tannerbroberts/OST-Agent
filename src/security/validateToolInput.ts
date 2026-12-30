@@ -29,7 +29,8 @@
 
 /** The JSON Schema subset the tool definitions use. */
 export interface ToolSchema {
-  type?: string;
+  /** One type, or several when any of them will do. */
+  type?: string | string[];
   properties?: Record<string, ToolSchema>;
   required?: string[];
   additionalProperties?: boolean;
@@ -52,11 +53,12 @@ export function validateToolInput(schema: ToolSchema | undefined, input: unknown
     return [`${describe(input)}${at} is not one of: ${schema.enum.map((v) => JSON.stringify(v)).join(", ")}`];
   }
 
-  if (schema.type && !matchesType(schema.type, input)) {
-    return [`expected ${schema.type}${at}, got ${describe(input)}`];
+  const types = schema.type === undefined ? [] : [schema.type].flat();
+  if (types.length > 0 && !types.some((t) => matchesType(t, input))) {
+    return [`expected ${types.join(" or ")}${at}, got ${describe(input)}`];
   }
 
-  if (schema.type === "object" || schema.properties) {
+  if (types.includes("object") || schema.properties) {
     const obj = (input ?? {}) as Record<string, unknown>;
 
     // Missing required properties. `undefined` counts as missing rather than as
@@ -84,7 +86,7 @@ export function validateToolInput(schema: ToolSchema | undefined, input: unknown
     }
   }
 
-  if (schema.type === "array" && schema.items && Array.isArray(input)) {
+  if (types.includes("array") && schema.items && Array.isArray(input)) {
     input.forEach((item, i) => {
       problems.push(...validateToolInput(schema.items, item, `${path}[${i}]`));
     });

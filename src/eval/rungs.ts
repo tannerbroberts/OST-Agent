@@ -35,9 +35,10 @@
  *    mechanical enough to be a build failure, and explicitly not the whole
  *    question.
  */
-import { classifyProvenance, rungRank, type RungId } from "../knowledge/believability.js";
+import { rungRank, weakestProvenance, type RungId } from "../knowledge/believability.js";
 import { byTitle } from "../processes/tree.js";
 import type { OstNode } from "../ost/node.js";
+import { briefSource, citedSources } from "../ost/cited-sources.js";
 import { hasRecordedResult } from "./evidence-debt.js";
 
 /** The rungs that assert a measurement happened, strongest first. */
@@ -91,7 +92,7 @@ export function unearnedRung(n: OstNode, index: ReadonlyMap<string, OstNode>): U
   const ownResult = hasRecordedResult(n);
   const childResult = n.links.map((t) => index.get(t)).find((c) => c && hasRecordedResult(c));
   const resultBacked = ownResult || !!childResult;
-  const sourceRung = classifyProvenance(n.source ?? "");
+  const sourceRung = weakestProvenance(n.source);
   const sourceObserved = rungRank(sourceRung) <= rungRank("observed");
 
   if (n.evidence === "money" && !resultBacked) {
@@ -113,8 +114,8 @@ export function unearnedRung(n: OstNode, index: ReadonlyMap<string, OstNode>): U
       supported: sourceRung,
       missing:
         "'observed' means a recording of what happened — cite provenance that is one " +
-        `(source: TRANSCRIPT:…; this node's source is ${n.source ? `"${n.source}"` : "unset"}, ` +
-        `which classifies as ${sourceRung}), record a result, or declare the weaker rung`,
+        `(source: TRANSCRIPT:…; this node's source is ${n.source ? `"${briefSource(n.source)}"` : "unset"}, ` +
+        `${citedSources(n.source).length > 1 ? "whose weakest" : "which"} classifies as ${sourceRung}), record a result, or declare the weaker rung`,
     };
   }
 

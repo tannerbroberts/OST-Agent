@@ -31,6 +31,7 @@ import { MAX_KILL_HORIZON_DAYS, parseKillCondition, parseKillDate } from "../ost
 import { classifyUnknown, hasNonEmptySection } from "../knowledge/unknowns.js";
 import { titlesMatch } from "../ost/sanitize.js";
 import { Vault } from "../ost/vault.js";
+import { citedSources, readCitedSource, type CitedSource } from "../ost/cited-sources.js";
 import { attachRestorePaths, censusOfWrite, priorBlobRef, renderWriteReport } from "../ost/write-report.js";
 import { computeNextWork, readEvidenceBody } from "../mcp/next-work.js";
 import { readNodeBody } from "../mcp/node-body.js";
@@ -64,11 +65,8 @@ import {
   joinedTests,
   keyString,
   readTrustLedger,
-  rungOf,
-  sameKey,
-  sourceTrustKey,
+  weakestStanding,
   TRUST_CEILINGS,
-  UNATTRIBUTED_KEY,
   webStanding,
   type ActorKey,
   type TrustKind,
@@ -82,7 +80,7 @@ import { checkCorroboration, namedNodes } from "../eval/corroboration.js";
 import { MEASUREMENT_RUNGS, rungRefusal, unearnedRung } from "../eval/rungs.js";
 import { reconcileWithGit, reconcileWithUsage } from "../ost/census.js";
 import { loadCursor, saveCursor, type Actor, type EvidenceItem, type FetchResult } from "../adapters/source.js";
-import { claimsStoredEvidence, resolveClaimedSource, writeEvidence } from "../processes/tree.js";
+import { claimsStoredEvidence, readEvidence, resolveClaimedSource, writeEvidence } from "../processes/tree.js";
 import { transcriptDirs } from "../runner/context.js";
 import { DEFAULT_MIN_SOLUTIONS_PER_OPPORTUNITY } from "../config/schema.js";
 import type { PassContext } from "../processes/types.js";
@@ -696,20 +694,21 @@ function linkIndex(vault: Vault, node: OstNode): ReadonlyMap<string, OstNode> {
  * - a source that names no actor (`INTERVIEW:…`, a bare sentence). There is no channel
  *   to rank it at; "arrived on nothing" is a different fact from "arrived on a channel
  *   that has earned nothing", and collapsing them would make the refusal unreadable.
- * - a source that CLAIMS a stored record and names none. `sourceTrustKey` lands that on
+ * - a source that CLAIMS a stored record and names none. `sourceTrustKey` (`actor-trust.ts`) lands that on
  *   `unattributed`, and refusing here would turn every vault whose evidence folder
  *   predates its citations into a write wall. It is not unreported: a dangling citation
  *   is W12's hygiene issue, raised on the surface that can still act on it.
+ *
+ * A node citing several sources gets the WEAKEST of their ceilings, never the best:
+ * otherwise one good citation would promote every weak one listed beside it.
  */
-function standingCeiling(dir: string, source: string | undefined): { key: ActorKey; rung: RungId } | null {
-  const s = (source ?? "").trim();
-  if (!s) return null;
+function standingCeiling(dir: string, source: CitedSource | undefined): { key: ActorKey; rung: RungId } | null {
+  const cited = citedSources(source);
+  if (cited.length === 0) return null;
   // The evidence read is the expensive half, so it happens only for a source that
   // claims a stored record; `WEB:<host>` keys off the string alone and needs no map.
-  const actors = claimsStoredEvidence(s) ? evidenceActors(dir) : new Map<string, Actor>();
-  const key = sourceTrustKey(s, actors);
-  if (!key || sameKey(key, UNATTRIBUTED_KEY)) return null;
-  return { key, rung: rungOf(readTrustLedger(dir), key) };
+  const actors = cited.some(claimsStoredEvidence) ? evidenceActors(dir) : new Map<string, Actor>();
+  return weakestStanding(readTrustLedger(dir), cited, actors);
 }
 
 /**
@@ -1175,7 +1174,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
           parent: { type: "string", description: "Title of the existing parent node to attach under." },
           body: { type: "string", description: "Prose description of the node." },
           status: { type: "string", enum: AGENT_SETTABLE_STATUSES },
-          source: { type: "string", description: "Provenance, e.g. JIRA:PROJ-1234 or INBOX:note.md" },
+          source: { type: ["string", "array"], items: { type: "string" }, description: "Provenance, e.g. JIRA:PROJ-1234 or INBOX:note.md; a list when one need distils several records (ranked by the weakest)" },
           confidence: { type: "string" },
           evidence: {
             type: "string",
@@ -1222,7 +1221,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
         humansRequired?: string;
         killIf?: string;
         killBy?: string;
-        source?: string;
+        source?: CitedSource;
         confidence?: string;
         evidence?: string;
         tags?: string[];
@@ -1421,7 +1420,7 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
           tags: [...new Set([...(input.tags ?? []), AGENT_IDEATED_TAG])],
           links: [],
           status: input.status as NodeStatus | undefined,
-          source: input.source,
+          source: readCitedSource(input.source),
           confidence: input.confidence,
           evidence: input.evidence as RungId,
           threshold: input.threshold,
@@ -1462,13 +1461,16 @@ export function buildOstTools(ctx: ToolContext, allowedNames?: readonly string[]
         // running, or still inside its quiet window) session that is writing it. Such
         // an id is well-formed and simply not harvested yet — its `.jsonl` file is
         // already on disk — and is reported `"unharvested"`, not `"unresolvable"`.
-        if (claimsStoredEvidence(node.source)) {
+        // Every citation is held to it, so one good id cannot carry a mistyped one in.
+        const claimed = citedSources(node.source).filter(claimsStoredEvidence);
+        if (claimed.length > 0) {
           const config = ctx.passContext?.config;
           const dirs = config?.adapters.transcript.enabled ? transcriptDirs(dir, config) : [];
-          const resolution = resolveClaimedSource(dir, node.source, dirs);
-          if (resolution === "unresolvable") {
+          const stored = new Set(readEvidence(dir).map((e) => e.id));
+          const dangling = claimed.filter((s) => resolveClaimedSource(stored, s, dirs) === "unresolvable");
+          if (dangling.length > 0) {
             throw new Error(
-              `"${node.title}" cites source "${node.source}", which claims a stored evidence record but no ` +
+              `"${node.title}" cites source ${dangling.map((s) => `"${s}"`).join(", ")}, which claims a stored evidence record but no ` +
                 `record under .ost-agent/evidence/ carries that id, and no file on disk would produce it either ` +
                 `(ids are matched exactly, so case and extension count). Cite the id a source actually minted, ` +
                 `or drop the claim to honest prose about where this came from (e.g. "a conversation with the founder").`,

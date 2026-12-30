@@ -41,6 +41,7 @@ import {
   type SourceStandingAccounting,
 } from "../ost/census.js";
 import type { OstNode } from "../ost/node.js";
+import { citedSources } from "../ost/cited-sources.js";
 import type { QuarantinedNode } from "../ost/quarantine.js";
 import type { Vault } from "../ost/vault.js";
 import { classifyUnknown, contractGaps, resolutionState, type UnknownClass } from "../knowledge/unknowns.js";
@@ -925,14 +926,17 @@ function detectHygiene(
   // `quotableSource` for the other half of that same argument: an issue `ost_annotate`
   // refuses to write is just as unclearable as one with no node to write it on.
   for (const n of tree) {
-    if (!claimsStoredEvidence(n.source) || storedEvidenceIds.has(n.source)) continue;
-    take({
-      title: n.title,
-      issue:
-        `unresolvable citation: source "${quotableSource(n.source)}" claims a stored evidence record, but no record ` +
-        `under .ost-agent/evidence/ carries that id (ids are matched exactly, so case and extension count)`,
-      rule: UNRESOLVED_CITATION_RULE,
-    });
+    // One issue per dangling id, so each typo is named and annotated on its own.
+    for (const cited of citedSources(n.source)) {
+      if (!claimsStoredEvidence(cited) || storedEvidenceIds.has(cited)) continue;
+      take({
+        title: n.title,
+        issue:
+          `unresolvable citation: source "${quotableSource(cited)}" claims a stored evidence record, but no record ` +
+          `under .ost-agent/evidence/ carries that id (ids are matched exactly, so case and extension count)`,
+        rule: UNRESOLVED_CITATION_RULE,
+      });
+    }
   }
   // A node resting on a source whose standing was withdrawn (B11). Derived from
   // the ledger on every read and never stored on the node: a "suspect" flag in
@@ -1338,7 +1342,7 @@ export function computeNextWork(
 
   const evidence = readEvidence(dir);
   const storedEvidenceIds = new Set(evidence.map((e) => e.id));
-  const citedSources = new Set(tree.map((n) => n.source).filter((s): s is string => !!s));
+  const mappedIds = new Set(tree.flatMap((n) => citedSources(n.source)));
   // Evidence attached after creation (`ost_add_evidence`) is mapped too: it was
   // read and placed on the assumption or test it bears on, which is the whole of
   // what mapping asks. Only an exact stored id counts, the same equality `source`
@@ -1346,7 +1350,7 @@ export function computeNextWork(
   for (const n of tree) {
     for (const entry of entriesUnder(n.body ?? "", EVIDENCE_HEADING)) {
       const cited = entry.replace(/^\d{4}-\d{2}-\d{2}\s+/, "").split(" \u2014 ")[0].trim();
-      if (storedEvidenceIds.has(cited)) citedSources.add(cited);
+      if (storedEvidenceIds.has(cited)) mappedIds.add(cited);
     }
   }
 
@@ -1355,11 +1359,11 @@ export function computeNextWork(
   // directly rather than from a node body: a node's `source` is the pointer, the
   // evidence file behind it is what was actually said.
   const mappedSignatures = new Set(
-    evidence.filter((e) => citedSources.has(e.id)).map((e) => contentSignature(e.body)),
+    evidence.filter((e) => mappedIds.has(e.id)).map((e) => contentSignature(e.body)),
   );
 
   const undisposedRecords = omitDisposed(
-    evidence.filter((e) => !citedSources.has(e.id)),
+    evidence.filter((e) => !mappedIds.has(e.id)),
     (e) => e.id,
     dispositions,
     index,

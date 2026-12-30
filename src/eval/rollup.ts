@@ -71,6 +71,7 @@
 import type { Actor } from "../adapters/source.js";
 import { authorshipCensus, type AuthorshipCensus } from "../ost/authorship.js";
 import type { OstNode } from "../ost/node.js";
+import { citedSources } from "../ost/cited-sources.js";
 import { byTitle } from "../processes/tree.js";
 import { keyString, sourceTrustKey } from "../knowledge/actor-trust.js";
 import { weakestRung, type RungId } from "../knowledge/believability.js";
@@ -224,7 +225,7 @@ function rollUpBucket(bucket: OstNode, index: Map<string, OstNode>, stamps?: Rea
   const nodes = subtree(bucket.title, index);
   const tests = nodes.filter((n) => n.layer === "AssumptionTest");
   const instrumented = tests.filter((t) => nodeInstrument(t) !== undefined);
-  const sources = new Set(nodes.map((n) => n.source).filter((s): s is string => typeof s === "string" && s.trim() !== ""));
+  const sources = new Set(nodes.flatMap((n) => citedSources(n.source)));
 
   return {
     title: bucket.title,

@@ -329,7 +329,8 @@ export type SourceResolution = "resolved" | "unharvested" | "unresolvable";
 
 /**
  * Resolve a citation that {@link claimsStoredEvidence} against what is actually on
- * disk — the stored evidence directory first, then (for `TRANSCRIPT:` ids only) the
+ * disk — the stored evidence ids first (passed in, so a list of citations reads the
+ * directory once), then (for `TRANSCRIPT:` ids only) the
  * directories the transcript adapter itself would read.
  *
  * Callers must have already gated on `claimsStoredEvidence`: this function does not
@@ -338,11 +339,11 @@ export type SourceResolution = "resolved" | "unharvested" | "unresolvable";
  * every caller re-derive the distinction from a fourth string.
  */
 export function resolveClaimedSource(
-  dir: string,
+  storedIds: ReadonlySet<string>,
   source: string,
   transcriptDirs: readonly { readonly dir: string }[],
 ): SourceResolution {
-  if (readEvidence(dir).some((e) => e.id === source)) return "resolved";
+  if (storedIds.has(source)) return "resolved";
   return transcriptFileExists(source, transcriptDirs) ? "unharvested" : "unresolvable";
 }
 

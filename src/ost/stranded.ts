@@ -35,6 +35,7 @@
 import { readEvidenceScan, type EvidenceRecord, type EvidenceScan } from "../processes/tree.js";
 import type { Actor } from "../adapters/source.js";
 import type { OstNode } from "./node.js";
+import { citedSources } from "./cited-sources.js";
 import { classifySubject, type Blindness, type SweepSubject } from "./sweep.js";
 import { Vault } from "./vault.js";
 
@@ -169,12 +170,12 @@ export function strandedEvidence(
   // The one derivation of mapped-ness, copied from nowhere: frontmatter `source`
   // is the field the ledger counts, and this census exists to describe what that
   // field leaves behind.
-  const citedSources = new Set(tree.map((n) => n.source).filter((s): s is string => !!s));
+  const mappedIds = new Set(tree.flatMap((n) => citedSources(n.source)));
   const citers = tree.filter((n) => !excluded.has(n.title));
 
   const stranded: StrandedItem[] = [];
   for (const record of records) {
-    if (citedSources.has(record.id)) continue;
+    if (mappedIds.has(record.id)) continue;
     const citedBy = citers.filter((n) => quotesEvidenceId(n.body, record.id)).map((n) => n.title);
     stranded.push({
       vault,

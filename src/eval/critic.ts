@@ -33,10 +33,11 @@
  * humans-required half of the assumption test, and nothing here grades it.
  */
 import type { OstNode } from "../ost/node.js";
+import { briefSource, citedSources } from "../ost/cited-sources.js";
 import type { Vault } from "../ost/vault.js";
 import { declaresHeading, entriesUnder, RESULTS_HEADING } from "../ost/headings.js";
 import { byTitle } from "../processes/tree.js";
-import { classifyProvenance } from "../knowledge/believability.js";
+import { weakestProvenance } from "../knowledge/believability.js";
 import { hasRecordedResult } from "./evidence-debt.js";
 import { thresholdKindOf } from "./coverage.js";
 import { unearnedRung } from "./rungs.js";
@@ -160,13 +161,13 @@ function unearnedMeasurement(n: OstNode, index: ReadonlyMap<string, OstNode>): O
  */
 function borrowedVoice(n: OstNode, index: ReadonlyMap<string, OstNode>): Objection | null {
   if (n.evidence !== "stated" && n.evidence !== "expert") return null;
-  if (classifyProvenance(n.source ?? "") !== "assertion") return null;
+  if (weakestProvenance(n.source) !== "assertion") return null;
   if (resultBacked(n, index)) return null;
   return objection(
     n.title,
     "borrowed-voice",
     `declares '${n.evidence}' — an outside party's voice — and its provenance names no outside party ` +
-      `(source is ${n.source ? `"${n.source}"` : "unset"}, which classifies as assertion)`,
+      `(source is ${n.source ? `"${briefSource(n.source)}"` : "unset"}, ${citedSources(n.source).length > 1 ? "whose weakest" : "which"} classifies as assertion)`,
     "provenance that names the party the rung borrows its weight from",
     "a source that IS the party's own trace (INTERVIEW:…, SLACK:…, TRANSCRIPT:…), a recorded result, or the 'assertion' rung this actually rests on",
   );

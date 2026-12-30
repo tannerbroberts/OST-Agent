@@ -18,6 +18,8 @@
  * ladder and the "weaker of two" rule from here so there is exactly one of each.
  */
 
+import { citedSources, type CitedSource } from "../ost/cited-sources.js";
+
 export interface Rung {
   id: string;
   label: string;
@@ -162,4 +164,12 @@ export function classifyProvenance(source: string): RungId {
   if (/^INBOX:friction\//i.test(s)) return "stated";
   if (/^(JIRA|CONFLUENCE|SLACK|INTERVIEW):/i.test(s)) return "stated";
   return FLOOR_RUNG;
+}
+
+/**
+ * {@link classifyProvenance} over everything a node cites: the weakest of them. A node
+ * citing nothing lands on the floor, as an empty source always has.
+ */
+export function weakestProvenance(source: CitedSource | undefined): RungId {
+  return weakestRung(citedSources(source).map(classifyProvenance));
 }

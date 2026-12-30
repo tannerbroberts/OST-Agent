@@ -40,6 +40,7 @@
 import { nearestName } from "../fs/near-miss.js";
 import { isHeadingLine, RESERVED_HEADINGS } from "../ost/headings.js";
 import type { OstNode } from "../ost/node.js";
+import type { CitedSource } from "../ost/cited-sources.js";
 import type { QuarantinedNode } from "../ost/quarantine.js";
 import { canonicalTitle, titlesMatch } from "../ost/sanitize.js";
 import { splitReservedSections } from "../ost/sections.js";
@@ -84,7 +85,7 @@ export interface NodeBody {
   lane: string | null;
   instrument: string | null;
   threshold: string | null;
-  source: string | null;
+  source: CitedSource | null;
   tags: string[];
   links: string[];
   /**

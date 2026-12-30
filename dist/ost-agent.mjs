@@ -33828,6 +33828,30 @@ function parseFrontmatter(raw) {
   return (0, import_gray_matter.default)(raw, {});
 }
 
+// src/ost/cited-sources.ts
+function citedSources(source) {
+  if (source === void 0) return [];
+  return (typeof source === "string" ? [source] : [...source]).filter((s) => s.trim() !== "");
+}
+function readCitedSource(value) {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return void 0;
+  const entries = value.filter((s) => typeof s === "string").map((s) => s.trim());
+  const cited = [...new Set(entries)].filter((s) => s !== "");
+  return cited.length > 1 ? cited : cited[0];
+}
+function sameCitedSources(a, b3) {
+  if (a === b3) return true;
+  if (a === void 0 || b3 === void 0) return false;
+  const [x2, y2] = [new Set(citedSources(a)), new Set(citedSources(b3))];
+  return x2.size === y2.size && [...x2].every((s) => y2.has(s));
+}
+function briefSource(source) {
+  const [first2, ...rest] = citedSources(source);
+  if (first2 === void 0) return "";
+  return rest.length === 0 ? first2 : `${first2} +${rest.length} more`;
+}
+
 // src/ost/authorship.ts
 function isAuthorship(value) {
   return value === "machine" || value === "human" || value === "mixed";
@@ -33921,6 +33945,9 @@ function classifyProvenance(source) {
   if (/^INBOX:friction\//i.test(s)) return "stated";
   if (/^(JIRA|CONFLUENCE|SLACK|INTERVIEW):/i.test(s)) return "stated";
   return FLOOR_RUNG;
+}
+function weakestProvenance(source) {
+  return weakestRung(citedSources(source).map(classifyProvenance));
 }
 
 // src/knowledge/lanes.ts
@@ -34017,7 +34044,8 @@ var FRONTMATTER_FIELDS = [
 function serialize(node2) {
   const data = { type: node2.layer };
   if (node2.status) data.status = node2.status;
-  if (node2.source) data.source = node2.source;
+  const cited = citedSources(node2.source);
+  if (cited.length > 0) data.source = cited.length === 1 ? cited[0] : cited;
   if (node2.created) data.created = node2.created;
   if (node2.confidence) data.confidence = node2.confidence;
   if (node2.evidence) data.evidence = node2.evidence;
@@ -34081,7 +34109,8 @@ function deserialize(title, markdown) {
   const { tags, links, body, taggedRung } = parseNodeContent(parsed.content, layer);
   const node2 = { title, layer, tags, links, body };
   if (typeof data.status === "string") node2.status = data.status;
-  if (typeof data.source === "string") node2.source = data.source;
+  const source = readCitedSource(data.source);
+  if (source !== void 0) node2.source = source;
   if (data.created instanceof Date) node2.created = isoDate(data.created);
   else if (typeof data.created === "string") node2.created = data.created;
   if (typeof data.confidence === "string") node2.confidence = data.confidence;
@@ -34969,8 +34998,8 @@ var EVIDENCE_ID_SHAPE = new RegExp(`^(?:${EVIDENCE_ID_PREFIXES.join("|")}):`, "i
 function claimsStoredEvidence(source) {
   return !!source && EVIDENCE_ID_SHAPE.test(source.trim());
 }
-function resolveClaimedSource(dir, source, transcriptDirs2) {
-  if (readEvidence(dir).some((e) => e.id === source)) return "resolved";
+function resolveClaimedSource(storedIds, source, transcriptDirs2) {
+  if (storedIds.has(source)) return "resolved";
   return transcriptFileExists(source, transcriptDirs2) ? "unharvested" : "unresolvable";
 }
 function byTitle(nodes) {
@@ -40463,6 +40492,14 @@ function sourceTrustKey(source, actors) {
   }
   return null;
 }
+function sourceTrustKeys(source, actors) {
+  const keys = /* @__PURE__ */ new Map();
+  for (const cited of citedSources(source)) {
+    const key2 = sourceTrustKey(cited, actors);
+    if (key2) keys.set(keyString(key2), key2);
+  }
+  return [...keys.values()];
+}
 var VERDICT_PATTERN = new RegExp(`\\b(${VERDICTS.join("|")})\\b`, "i");
 function recordedVerdict(node2) {
   let inResults = false;
@@ -40488,8 +40525,7 @@ function trustNeighbours(tree, test) {
 function joinedTests(tree, key2, actors, candidates) {
   const cites = (n) => {
     if (!n) return false;
-    const k2 = sourceTrustKey(n.source, actors);
-    return !!k2 && sameKey(k2, key2);
+    return sourceTrustKeys(n.source, actors).some((k2) => sameKey(k2, key2));
   };
   const out = [];
   for (const test of candidates) {
@@ -40607,6 +40643,15 @@ function explainRung(ledger, key2) {
 function webStanding(ledger, host) {
   const key2 = tryActorKey("web", host);
   return key2 ? rungOf(ledger, key2) : FLOOR_RUNG;
+}
+function weakestStanding(ledger, source, actors) {
+  let weakest2 = null;
+  for (const key2 of sourceTrustKeys(source, actors)) {
+    if (sameKey(key2, UNATTRIBUTED_KEY)) continue;
+    const rung = rungOf(ledger, key2);
+    if (!weakest2 || rungRank(rung) > rungRank(weakest2.rung)) weakest2 = { key: key2, rung };
+  }
+  return weakest2;
 }
 var MIGRATION_SOURCE = "hosts.jsonl";
 var MIGRATION_BY = `migration:${MIGRATION_SOURCE}`;
@@ -40793,19 +40838,18 @@ function reconcileWithTrust(vaultRoot, census) {
   const actors = evidenceActors(vaultRoot);
   const byKey = /* @__PURE__ */ new Map();
   for (const n of census.nodes) {
-    const key2 = sourceTrustKey(n.source, actors);
-    if (key2 === null) continue;
-    const k2 = keyString(key2);
-    if (!lost.has(k2)) continue;
-    const seen = byKey.get(k2);
-    if (seen) seen.push(n.title);
-    else byKey.set(k2, [n.title]);
+    for (const key2 of sourceTrustKeys(n.source, actors)) {
+      const k2 = keyString(key2);
+      if (!lost.has(k2)) continue;
+      const seen = byKey.get(k2);
+      if (seen) seen.push(n.title);
+      else byKey.set(k2, [n.title]);
+    }
   }
   const withdrawn = [];
-  let nodes = 0;
+  const nodes = new Set([...byKey.values()].flat()).size;
   for (const [key2, change] of lost) {
     const affected = byKey.get(key2) ?? [];
-    nodes += affected.length;
     withdrawn.push({
       key: quotableSource(key2),
       why: change.why,
@@ -45634,7 +45678,7 @@ ${bullets(rules("treeRules"))}` }
     sections: [
       {
         id: "procedure",
-        body: () => '## Procedure\n\nFor each `unmappedEvidence` item, distill the *customer need/pain/desire* it reveals, from the customer\'s perspective \u2014 never a solution. Create an `#Opportunity` under the Outcome (or a parent opportunity), with `source` set to the evidence id. Reuse an existing opportunity instead of duplicating. If an item reveals no genuine need, skip it.\n\nExample: a note that says "add a retry button to the sync screen" is solution-shaped \u2014 the need underneath it is "I can\'t tell whether a failed sync is retryable or gone for good," which is the Opportunity to write; "add a retry button" is a Solution someone should ideate under it later, not the node itself.'
+        body: () => '## Procedure\n\nFor each `unmappedEvidence` item, distill the *customer need/pain/desire* it reveals, from the customer\'s perspective \u2014 never a solution. Create an `#Opportunity` under the Outcome (or a parent opportunity), with `source` set to the evidence id. When several items reveal the SAME need, write one node and give `source` the list of their ids: all of them leave the queue, and the node is ranked by its weakest source, so list only records you read and distilled. Reuse an existing opportunity instead of duplicating. If an item reveals no genuine need, skip it.\n\nExample: a note that says "add a retry button to the sync screen" is solution-shaped \u2014 the need underneath it is "I can\'t tell whether a failed sync is retryable or gone for good," which is the Opportunity to write; "add a retry button" is a Solution someone should ideate under it later, not the node itself.'
       },
       { id: "rules", body: () => `## Opportunity rules
 
@@ -46862,7 +46906,7 @@ var OLD_ACCOUNTING = {
 function reconstructOldAccounting(dir, tree) {
   const cited = /* @__PURE__ */ new Map();
   for (const node2 of tree) {
-    if (node2.source && !cited.has(node2.source)) cited.set(node2.source, node2.title);
+    for (const id of citedSources(node2.source)) if (!cited.has(id)) cited.set(id, node2.title);
   }
   const items = readEvidence(dir).map((record2) => ({
     id: record2.id,
@@ -48469,7 +48513,7 @@ function unearnedRung(n, index) {
   const ownResult = hasRecordedResult(n);
   const childResult = n.links.map((t2) => index.get(t2)).find((c3) => c3 && hasRecordedResult(c3));
   const resultBacked2 = ownResult || !!childResult;
-  const sourceRung = classifyProvenance(n.source ?? "");
+  const sourceRung = weakestProvenance(n.source);
   const sourceObserved = rungRank(sourceRung) <= rungRank("observed");
   if (n.evidence === "money" && !resultBacked2) {
     return {
@@ -48484,7 +48528,7 @@ function unearnedRung(n, index) {
       node: n.title,
       declared: "observed",
       supported: sourceRung,
-      missing: `'observed' means a recording of what happened \u2014 cite provenance that is one (source: TRANSCRIPT:\u2026; this node's source is ${n.source ? `"${n.source}"` : "unset"}, which classifies as ${sourceRung}), record a result, or declare the weaker rung`
+      missing: `'observed' means a recording of what happened \u2014 cite provenance that is one (source: TRANSCRIPT:\u2026; this node's source is ${n.source ? `"${briefSource(n.source)}"` : "unset"}, ${citedSources(n.source).length > 1 ? "whose weakest" : "which"} classifies as ${sourceRung}), record a result, or declare the weaker rung`
     };
   }
   return null;
@@ -48830,7 +48874,7 @@ function evidenceExtents(nodes) {
     if (visiting.has(node2.title)) return /* @__PURE__ */ new Set();
     visiting.add(node2.title);
     const extent = /* @__PURE__ */ new Set();
-    if (claimsStoredEvidence(node2.source)) extent.add(node2.source);
+    for (const cited of citedSources(node2.source)) if (claimsStoredEvidence(cited)) extent.add(cited);
     for (const link of node2.links) {
       const child = index.get(link);
       if (!child) continue;
@@ -50109,12 +50153,14 @@ function detectHygiene(tree, live, limit, storedEvidenceIds, standing, inScope =
     take({ title, issue: `${HYGIENE_LABELS[v.rule] ?? v.rule}: ${v.detail}`, rule: v.rule });
   }
   for (const n of tree) {
-    if (!claimsStoredEvidence(n.source) || storedEvidenceIds.has(n.source)) continue;
-    take({
-      title: n.title,
-      issue: `unresolvable citation: source "${quotableSource(n.source)}" claims a stored evidence record, but no record under .ost-agent/evidence/ carries that id (ids are matched exactly, so case and extension count)`,
-      rule: UNRESOLVED_CITATION_RULE
-    });
+    for (const cited of citedSources(n.source)) {
+      if (!claimsStoredEvidence(cited) || storedEvidenceIds.has(cited)) continue;
+      take({
+        title: n.title,
+        issue: `unresolvable citation: source "${quotableSource(cited)}" claims a stored evidence record, but no record under .ost-agent/evidence/ carries that id (ids are matched exactly, so case and extension count)`,
+        rule: UNRESOLVED_CITATION_RULE
+      });
+    }
   }
   for (const w of standing?.withdrawn ?? []) {
     for (const title of w.nodes) {
@@ -50240,18 +50286,18 @@ function computeNextWork(vault, dir, min, now = () => /* @__PURE__ */ new Date()
   const suppressed = [];
   const evidence = readEvidence(dir);
   const storedEvidenceIds = new Set(evidence.map((e) => e.id));
-  const citedSources = new Set(tree.map((n) => n.source).filter((s) => !!s));
+  const mappedIds = new Set(tree.flatMap((n) => citedSources(n.source)));
   for (const n of tree) {
     for (const entry of entriesUnder(n.body ?? "", EVIDENCE_HEADING)) {
       const cited = entry.replace(/^\d{4}-\d{2}-\d{2}\s+/, "").split(" \u2014 ")[0].trim();
-      if (storedEvidenceIds.has(cited)) citedSources.add(cited);
+      if (storedEvidenceIds.has(cited)) mappedIds.add(cited);
     }
   }
   const mappedSignatures = new Set(
-    evidence.filter((e) => citedSources.has(e.id)).map((e) => contentSignature(e.body))
+    evidence.filter((e) => mappedIds.has(e.id)).map((e) => contentSignature(e.body))
   );
   const undisposedRecords = omitDisposed(
-    evidence.filter((e) => !citedSources.has(e.id)),
+    evidence.filter((e) => !mappedIds.has(e.id)),
     (e) => e.id,
     dispositions,
     index,
@@ -52763,12 +52809,10 @@ function linkIndex(vault, node2) {
   return index;
 }
 function standingCeiling(dir, source) {
-  const s = (source ?? "").trim();
-  if (!s) return null;
-  const actors = claimsStoredEvidence(s) ? evidenceActors(dir) : /* @__PURE__ */ new Map();
-  const key2 = sourceTrustKey(s, actors);
-  if (!key2 || sameKey(key2, UNATTRIBUTED_KEY)) return null;
-  return { key: key2, rung: rungOf(readTrustLedger(dir), key2) };
+  const cited = citedSources(source);
+  if (cited.length === 0) return null;
+  const actors = cited.some(claimsStoredEvidence) ? evidenceActors(dir) : /* @__PURE__ */ new Map();
+  return weakestStanding(readTrustLedger(dir), cited, actors);
 }
 function standingRefusal(title, declared, earned) {
   return `"${title}" cannot declare '${declared}': it cites ${keyString(earned.key)}, which has earned '${earned.rung}' \u2014 and '${TRUST_CEILINGS[earned.key.kind]}' is the ceiling for a ${earned.key.kind}. A report is ranked by the channel it arrived on, never by what the report says about itself: neither the note's own frontmatter nor the name it was filed under can lift it. Declare '${earned.rung}' or lower (demotion is never gated), or let this source earn it \u2014 put its claim to an assumption test, have a human record the outcome (ost-agent result "<test>" -v <verdict> ...), then ost_rank_source({kind:"${earned.key.kind}", id:"${earned.key.id}", direction:"corroborated", reason:"corroborated by [[<test>]]"}).`;
@@ -52942,7 +52986,7 @@ function buildOstTools(ctx, allowedNames) {
           parent: { type: "string", description: "Title of the existing parent node to attach under." },
           body: { type: "string", description: "Prose description of the node." },
           status: { type: "string", enum: AGENT_SETTABLE_STATUSES },
-          source: { type: "string", description: "Provenance, e.g. JIRA:PROJ-1234 or INBOX:note.md" },
+          source: { type: ["string", "array"], items: { type: "string" }, description: "Provenance, e.g. JIRA:PROJ-1234 or INBOX:note.md; a list when one need distils several records (ranked by the weakest)" },
           confidence: { type: "string" },
           evidence: {
             type: "string",
@@ -53074,7 +53118,7 @@ A person outside the building is the measurement here: ${input.humansRequired.tr
           tags: [.../* @__PURE__ */ new Set([...input.tags ?? [], AGENT_IDEATED_TAG])],
           links: [],
           status: input.status,
-          source: input.source,
+          source: readCitedSource(input.source),
           confidence: input.confidence,
           evidence: input.evidence,
           threshold: input.threshold,
@@ -53100,13 +53144,15 @@ A person outside the building is the measurement here: ${input.humansRequired.tr
         const born = unearnedRung(node2, /* @__PURE__ */ new Map());
         if (born) throw new Error(rungRefusal(born));
         assertWithinStanding(dir, node2, input.evidence);
-        if (claimsStoredEvidence(node2.source)) {
+        const claimed = citedSources(node2.source).filter(claimsStoredEvidence);
+        if (claimed.length > 0) {
           const config2 = ctx.passContext?.config;
           const dirs = config2?.adapters.transcript.enabled ? transcriptDirs(dir, config2) : [];
-          const resolution = resolveClaimedSource(dir, node2.source, dirs);
-          if (resolution === "unresolvable") {
+          const stored = new Set(readEvidence(dir).map((e) => e.id));
+          const dangling = claimed.filter((s) => resolveClaimedSource(stored, s, dirs) === "unresolvable");
+          if (dangling.length > 0) {
             throw new Error(
-              `"${node2.title}" cites source "${node2.source}", which claims a stored evidence record but no record under .ost-agent/evidence/ carries that id, and no file on disk would produce it either (ids are matched exactly, so case and extension count). Cite the id a source actually minted, or drop the claim to honest prose about where this came from (e.g. "a conversation with the founder").`
+              `"${node2.title}" cites source ${dangling.map((s) => `"${s}"`).join(", ")}, which claims a stored evidence record but no record under .ost-agent/evidence/ carries that id, and no file on disk would produce it either (ids are matched exactly, so case and extension count). Cite the id a source actually minted, or drop the claim to honest prose about where this came from (e.g. "a conversation with the founder").`
             );
           }
         }
@@ -53976,10 +54022,11 @@ function validateToolInput(schema, input, path101 = "") {
   if (schema.enum && !schema.enum.some((v) => v === input)) {
     return [`${describe2(input)}${at} is not one of: ${schema.enum.map((v) => JSON.stringify(v)).join(", ")}`];
   }
-  if (schema.type && !matchesType(schema.type, input)) {
-    return [`expected ${schema.type}${at}, got ${describe2(input)}`];
+  const types = schema.type === void 0 ? [] : [schema.type].flat();
+  if (types.length > 0 && !types.some((t2) => matchesType(t2, input))) {
+    return [`expected ${types.join(" or ")}${at}, got ${describe2(input)}`];
   }
-  if (schema.type === "object" || schema.properties) {
+  if (types.includes("object") || schema.properties) {
     const obj = input ?? {};
     for (const key2 of schema.required ?? []) {
       if (obj[key2] === void 0) {
@@ -53999,7 +54046,7 @@ function validateToolInput(schema, input, path101 = "") {
       }
     }
   }
-  if (schema.type === "array" && schema.items && Array.isArray(input)) {
+  if (types.includes("array") && schema.items && Array.isArray(input)) {
     input.forEach((item, i2) => {
       problems.push(...validateToolInput(schema.items, item, `${path101}[${i2}]`));
     });
@@ -54633,8 +54680,8 @@ function referencedNodeTitle(name, args) {
 }
 function provenanceSuffix(vault, title) {
   if (!title || !vault.has(title)) return "";
-  const source = vault.read(title).source;
-  return source && source.trim().length > 0 ? ` (source: ${source.trim()})` : "";
+  const source = briefSource(vault.read(title).source).trim();
+  return source ? ` (source: ${source})` : "";
 }
 function commitMessageFor(name, text2, provenance) {
   const [subject, ...rest] = text2.split("\n");
@@ -58445,7 +58492,7 @@ function rollUpBucket(bucket2, index, stamps) {
   const nodes = subtree(bucket2.title, index);
   const tests = nodes.filter((n) => n.layer === "AssumptionTest");
   const instrumented = tests.filter((t2) => nodeInstrument(t2) !== void 0);
-  const sources = new Set(nodes.map((n) => n.source).filter((s) => typeof s === "string" && s.trim() !== ""));
+  const sources = new Set(nodes.flatMap((n) => citedSources(n.source)));
   return {
     title: bucket2.title,
     // Minus one: the bucket itself is in its own subtree and is not one of the
@@ -59324,7 +59371,7 @@ function formatReviewSample(sample3) {
       `  ${s.layer} \u2014 ${s.drawn} of ${s.population} drawn \xB7 each stands for ${Number.isInteger(weight) ? weight : weight.toFixed(2)}`
     );
     for (const n of sample3.drawn.filter((d) => d.bucket === s.bucket && d.layer === s.layer)) {
-      const meta = [n.evidence ?? "no rung declared", n.status ?? "no status", n.source ?? "no source"];
+      const meta = [n.evidence ?? "no rung declared", n.status ?? "no status", briefSource(n.source) || "no source"];
       lines.push(`    ${boxes}  ${n.title}`);
       lines.push(`        ${meta.join(" \xB7 ")}`);
       if (n.alsoUnder.length > 0) lines.push(`        also under: ${n.alsoUnder.join(", ")}`);
@@ -59581,12 +59628,12 @@ function unearnedMeasurement(n, index) {
 }
 function borrowedVoice(n, index) {
   if (n.evidence !== "stated" && n.evidence !== "expert") return null;
-  if (classifyProvenance(n.source ?? "") !== "assertion") return null;
+  if (weakestProvenance(n.source) !== "assertion") return null;
   if (resultBacked(n, index)) return null;
   return objection(
     n.title,
     "borrowed-voice",
-    `declares '${n.evidence}' \u2014 an outside party's voice \u2014 and its provenance names no outside party (source is ${n.source ? `"${n.source}"` : "unset"}, which classifies as assertion)`,
+    `declares '${n.evidence}' \u2014 an outside party's voice \u2014 and its provenance names no outside party (source is ${n.source ? `"${briefSource(n.source)}"` : "unset"}, ${citedSources(n.source).length > 1 ? "whose weakest" : "which"} classifies as assertion)`,
     "provenance that names the party the rung borrows its weight from",
     "a source that IS the party's own trace (INTERVIEW:\u2026, SLACK:\u2026, TRANSCRIPT:\u2026), a recorded result, or the 'assertion' rung this actually rests on"
   );
@@ -59835,7 +59882,7 @@ function scoreTree(tree) {
   );
   const grounded = dimension(
     "grounded",
-    nodes.filter((n) => n.layer !== "Outcome").map((n) => ({ title: n.title, score: n.source?.trim() && n.evidence ? 1 : 0 }))
+    nodes.filter((n) => n.layer !== "Outcome").map((n) => ({ title: n.title, score: citedSources(n.source).length > 0 && n.evidence ? 1 : 0 }))
   );
   const tested = dimension(
     "tested",
@@ -59908,15 +59955,16 @@ function truncate(text2, at = 80) {
   return flat.length <= at ? flat : `${flat.slice(0, at)}\u2026`;
 }
 var PROVENANCE_EXHIBIT = "provenance";
-function provenanceExhibit(node2, resolved2) {
-  const source = node2.source?.trim() ?? "";
-  const stored = resolved2 ? resolved2.id : claimsStoredEvidence(source) ? "none \u2014 this id names no stored record" : "not claimed \u2014 this source names no stored record";
+function provenanceExhibit(node2, byId) {
+  const cited = citedSources(node2.source).map((s) => s.trim());
+  const storedAs = (source) => byId.has(source) ? source : claimsStoredEvidence(source) ? "none \u2014 this id names no stored record" : "not claimed \u2014 this source names no stored record";
+  const stored = cited.length > 1 ? cited.map((s) => byId.has(s) ? s : `${s}: ${storedAs(s)}`).join("; ") : storedAs(cited[0] ?? "");
   return {
     id: PROVENANCE_EXHIBIT,
     text: [
-      `source: ${source || "(unset)"}`,
+      `source: ${cited.join(", ") || "(unset)"}`,
       `rung claimed: ${node2.evidence ?? "(unset)"}`,
-      `rung the source earns: ${classifyProvenance(source)}`,
+      `rung the source earns: ${weakestProvenance(cited)}`,
       `stored record: ${stored}`
     ].join("\n")
   };
@@ -59924,9 +59972,11 @@ function provenanceExhibit(node2, resolved2) {
 function subjectsFor(nodes, records) {
   const byId = new Map(records.map((r2) => [r2.id, r2]));
   return nodes.map((node2) => {
-    const resolved2 = byId.get(node2.source?.trim() ?? "");
-    const exhibits = [provenanceExhibit(node2, resolved2)];
-    if (resolved2 && resolved2.body.trim()) exhibits.push({ id: resolved2.id, text: resolved2.body.trim() });
+    const exhibits = [provenanceExhibit(node2, byId)];
+    for (const cited of citedSources(node2.source)) {
+      const resolved2 = byId.get(cited.trim());
+      if (resolved2 && resolved2.body.trim()) exhibits.push({ id: resolved2.id, text: resolved2.body.trim() });
+    }
     return { node: node2.title, claim: solutionProse(node2.body), exhibits };
   });
 }
@@ -60292,11 +60342,11 @@ function strandedEvidence(vault, tree, evidence, opts = {}) {
   const scan = Array.isArray(evidence) ? { offered: evidence.length, records: evidence, unreadable: [] } : evidence;
   const records = scan.records;
   const excluded = new Set(opts.excludeCiters ?? []);
-  const citedSources = new Set(tree.map((n) => n.source).filter((s) => !!s));
+  const mappedIds = new Set(tree.flatMap((n) => citedSources(n.source)));
   const citers = tree.filter((n) => !excluded.has(n.title));
   const stranded = [];
   for (const record2 of records) {
-    if (citedSources.has(record2.id)) continue;
+    if (mappedIds.has(record2.id)) continue;
     const citedBy = citers.filter((n) => quotesEvidenceId(n.body, record2.id)).map((n) => n.title);
     stranded.push({
       vault,
@@ -60844,10 +60894,13 @@ function settleNodeCollision(title, ours, theirs, opts) {
       );
     }
   }
-  if (a.source !== b3.source) {
+  if (!sameCitedSources(a.source, b3.source)) {
     if (a.source === void 0 || b3.source === void 0) {
       merged.source = a.source ?? b3.source;
       rules2.push("one-sided-field");
+    } else if (typeof a.source !== "string" || typeof b3.source !== "string") {
+      merged.source = [.../* @__PURE__ */ new Set([...citedSources(a.source), ...citedSources(b3.source)])].sort();
+      rules2.push("source-union");
     } else {
       const [keep, drop] = rungRank(classifyProvenance(a.source)) >= rungRank(classifyProvenance(b3.source)) ? [a.source, b3.source] : [b3.source, a.source];
       merged.source = keep;
@@ -66380,18 +66433,16 @@ var CALL_PRECONDITIONS = Object.freeze([
   {
     id: "within-source-standing",
     tools: ["ost_create_node", "ost_set_evidence"],
-    statement: "A node may not declare a rung above what the actor its `source` names has earned, and no actor kind can pass its ceiling \u2014 a report is ranked by the channel it arrived on, never by what it says about itself.",
+    statement: "A node may not declare a rung above what the weakest actor its `source` names has earned, and no actor kind can pass its ceiling \u2014 a report is ranked by the channel it arrived on, never by what it says about itself.",
     expressibility: "fully",
     enforcedBy: "security/tools.ts:assertWithinStanding",
     check: (input, facts) => {
       const declared = str3(input, "evidence") ?? "";
       if (!isRung(declared)) return null;
       if (MEASUREMENT_RUNGS.includes(declared)) return null;
-      const source = (str3(input, "source") ?? "").trim();
-      if (!source) return null;
-      const key2 = sourceTrustKey(source, facts.evidenceActors);
-      if (!key2 || key2.kind === "unattributed") return null;
-      const earned = rungOf(facts.trustLedger, key2);
+      const weakest2 = weakestStanding(facts.trustLedger, readCitedSource(input.source), facts.evidenceActors);
+      if (!weakest2) return null;
+      const { key: key2, rung: earned } = weakest2;
       if (rungRank(declared) >= rungRank(earned)) return null;
       return `"${str3(input, "title") ?? ""}" cannot declare '${declared}': it cites ${keyString(key2)}, which has earned '${earned}' \u2014 and '${facts.trustCeilings[key2.kind]}' is the ceiling for a ${key2.kind}.`;
     }
@@ -66583,7 +66634,7 @@ var CALL_PRECONDITIONS = Object.freeze([
         ...existing ?? { title, layer: str3(input, "layer") ?? "Solution", links: [], tags: [] },
         title,
         evidence: declared,
-        source: str3(input, "source") ?? existing?.source,
+        source: readCitedSource(input.source) ?? existing?.source,
         body: str3(input, "body") ?? existing?.body ?? ""
       };
       const verdict = unearnedRung(draft, facts.nodesByTitle);

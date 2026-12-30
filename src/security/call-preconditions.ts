@@ -61,8 +61,7 @@ import {
   evidenceActors,
   keyString,
   readTrustLedger,
-  rungOf,
-  sourceTrustKey,
+  weakestStanding,
   TRUST_CEILINGS,
   type TrustLedger,
 } from "../knowledge/actor-trust.js";
@@ -82,6 +81,7 @@ import type { ReadReceipts } from "./read-receipts.js";
 import { ALLOWED_TOOL_NAMES, writesTheVault } from "./policy.js";
 import { CAUTIOUS_LANE } from "../knowledge/lanes.js";
 import type { OstNode } from "../ost/node.js";
+import { readCitedSource } from "../ost/cited-sources.js";
 import type { Vault } from "../ost/vault.js";
 import { AGENT_SETTABLE_STATUSES, bodyStamp, CHILD_HIERARCHY, VALIDATED_REFUSAL } from "./tools.js";
 
@@ -394,7 +394,7 @@ export const CALL_PRECONDITIONS: readonly CallPrecondition[] = Object.freeze([
     id: "within-source-standing",
     tools: ["ost_create_node", "ost_set_evidence"],
     statement:
-      "A node may not declare a rung above what the actor its `source` names has earned, and no actor kind can pass its ceiling — a report is ranked by the channel it arrived on, never by what it says about itself.",
+      "A node may not declare a rung above what the weakest actor its `source` names has earned, and no actor kind can pass its ceiling — a report is ranked by the channel it arrived on, never by what it says about itself.",
     expressibility: "fully",
     enforcedBy: "security/tools.ts:assertWithinStanding",
     check: (input, facts) => {
@@ -404,11 +404,9 @@ export const CALL_PRECONDITIONS: readonly CallPrecondition[] = Object.freeze([
       // it here would cap `money` at every kind's ceiling — none of which is
       // `money` — silently deleting the result-backed route to it.
       if (MEASUREMENT_RUNGS.includes(declared)) return null;
-      const source = (str(input, "source") ?? "").trim();
-      if (!source) return null;
-      const key = sourceTrustKey(source, facts.evidenceActors);
-      if (!key || key.kind === "unattributed") return null;
-      const earned = rungOf(facts.trustLedger, key);
+      const weakest = weakestStanding(facts.trustLedger, readCitedSource(input.source), facts.evidenceActors);
+      if (!weakest) return null;
+      const { key, rung: earned } = weakest;
       if (rungRank(declared) >= rungRank(earned)) return null;
       return (
         `"${str(input, "title") ?? ""}" cannot declare '${declared}': it cites ${keyString(key)}, which has earned ` +
@@ -619,7 +617,7 @@ export const CALL_PRECONDITIONS: readonly CallPrecondition[] = Object.freeze([
         ...(existing ?? { title, layer: str(input, "layer") ?? "Solution", links: [], tags: [] }),
         title,
         evidence: declared,
-        source: str(input, "source") ?? existing?.source,
+        source: readCitedSource(input.source) ?? existing?.source,
         body: str(input, "body") ?? existing?.body ?? "",
       } as OstNode;
       const verdict = unearnedRung(draft, facts.nodesByTitle);

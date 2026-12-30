@@ -7,9 +7,9 @@
  * list, and each bucket leaks differently: an opportunity whose solution space really
  * does live on its children is underserved forever; a solution that shipped still owes
  * an assumption test; and the evidence face cannot be fixed by a smarter derivation at
- * all — an item is mapped only when a node's frontmatter `source:` equals its id, body
- * citations are invisible to the sweep, and no tool can add a `source:` to an existing
- * node. There is nothing on disk for a cleverer predicate to read. Something has to be
+ * all — an item is mapped only when a node's frontmatter `source:` names its id
+ * (alone or in a list), body citations are invisible to the sweep, and no tool can add a
+ * `source:` to an existing node. There is nothing on disk for a cleverer predicate to read. Something has to be
  * written down.
  *
  * **Where it lives is the constraint, not a preference.** A `## Disposition` section in

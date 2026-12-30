@@ -36,7 +36,7 @@ import {
   historyOf,
   keyString,
   readTrustLedger,
-  sourceTrustKey,
+  sourceTrustKeys,
   trustLedgerPath,
   type ActorKey,
   type TrustLedger,
@@ -398,7 +398,8 @@ export function reconcileWithUsage(vaultRoot: string, census: TreeCensus): Usage
  * The cost is that the quote is a rendering rather than the bytes: whitespace is
  * collapsed and a long id is cut. That is the right trade for a string whose purpose is
  * to let a human see the typo, and it cannot cause a *mis*-clear, because suppression is
- * keyed per node and a node has one `source`.
+ * keyed on the node and the whole issue text. Two dangling ids on one node that
+ * flatten to the same quote are the one case that clears together.
  */
 const QUOTED_SOURCE_CONTROL_CHARS = new RegExp("[\\u0000-\\u001F\\u007F]+", "g");
 export const MAX_QUOTED_SOURCE_LENGTH = 200;
@@ -671,28 +672,27 @@ export function reconcileWithTrust(vaultRoot: string, census: TreeCensus): Sourc
   // which is the only identity here the producer could not choose for itself.
   const actors = evidenceActors(vaultRoot);
 
-  // Taken over the whole census, in tree order. A node cites at most one source,
-  // so the per-source lists partition the affected nodes and the total is their sum.
+  // Taken over the whole census, in tree order. A node may cite
+  // several sources, so one node can sit in several lists; the total counts it once.
   const byKey = new Map<string, string[]>();
   for (const n of census.nodes) {
-    const key = sourceTrustKey(n.source, actors);
-    if (key === null) continue;
-    const k = keyString(key);
-    if (!lost.has(k)) continue;
-    const seen = byKey.get(k);
-    if (seen) seen.push(n.title);
-    else byKey.set(k, [n.title]);
+    for (const key of sourceTrustKeys(n.source, actors)) {
+      const k = keyString(key);
+      if (!lost.has(k)) continue;
+      const seen = byKey.get(k);
+      if (seen) seen.push(n.title);
+      else byKey.set(k, [n.title]);
+    }
   }
 
   const withdrawn: WithdrawnSource[] = [];
-  let nodes = 0;
+  const nodes = new Set([...byKey.values()].flat()).size;
   for (const [key, change] of lost) {
     const affected = byKey.get(key) ?? [];
     // A source nothing cites is a withdrawal with no downstream. Reported anyway,
     // with an empty list: "we stopped trusting this and nothing rests on it" is a
     // fact an operator should be able to read off, and hiding it would make the
     // section's absence mean two different things.
-    nodes += affected.length;
     withdrawn.push({
       key: quotableSource(key),
       why: change.why,

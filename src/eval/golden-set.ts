@@ -28,6 +28,7 @@
  * humans-required half of the assumption test, and nothing here grades it.
  */
 import type { OstNode } from "../ost/node.js";
+import { citedSources } from "../ost/cited-sources.js";
 import { byTitle, testsUnderSolution } from "../processes/tree.js";
 import { thresholdKindOf } from "./coverage.js";
 import { checkInvariants } from "./invariants.js";
@@ -207,7 +208,7 @@ export function scoreTree(tree: readonly OstNode[]): TreeScore {
     "grounded",
     nodes
       .filter((n) => n.layer !== "Outcome")
-      .map((n) => ({ title: n.title, score: n.source?.trim() && n.evidence ? 1 : 0 })),
+      .map((n) => ({ title: n.title, score: citedSources(n.source).length > 0 && n.evidence ? 1 : 0 })),
   );
 
   // 4. Tested — every Solution has an assumption test beneath it. Read through
