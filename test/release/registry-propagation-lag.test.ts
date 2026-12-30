@@ -32,7 +32,7 @@
  *     minutes and forty-two seconds *after* that withdrawal — cut into a
  *     package that had already ceased to exist.
  *   - `package.json` is `"private": true`, `.github/workflows/` holds only
- *     `ci.yml`, and `RELEASING.md:20` says in as many words that there is no
+ *     `ci.yml`, the harness gate and the prompt-pruning run, none of which publishes, and `RELEASING.md:20` says in as many words that there is no
  *     publish step and no npm package. There is no path left to travel down.
  *
  * So the pre-committed bar is cleared and the assumption behind it is false in
@@ -227,12 +227,13 @@ describe("registry propagation lag — the last ten versions cut on main", () =>
     expect(pkg.private).toBe(true);
     expect(Object.values(pkg.scripts).some((s) => s.includes("npm publish"))).toBe(false);
 
-    // Only CI and the harness gate (2026-12-29), and neither publishes. The
-    // `npm-publish` workflow CONTRIBUTING.md used to name has never existed.
+    // CI, the harness gate (2026-12-29) and the weekly prompt-pruning run, and
+    // none of them publishes. The `npm-publish` workflow CONTRIBUTING.md used to
+    // name has never existed.
     const workflows = fs.readdirSync(path.join(repoRoot, ".github/workflows")).sort();
-    expect(workflows).toEqual(["ci.yml", "harness-gate.yml"]);
+    expect(workflows).toEqual(["ci.yml", "harness-gate.yml", "prune-prompts.yml"]);
     for (const w of workflows) {
-      expect(fs.readFileSync(path.join(repoRoot, ".github/workflows", w), "utf8")).not.toMatch(/npm publish|registry-url/);
+      expect(fs.readFileSync(path.join(repoRoot, ".github/workflows", w), "utf8"), w).not.toMatch(/npm publish|registry-url/);
     }
 
     // RELEASING.md says it in prose, and the prose and the tree agree.
