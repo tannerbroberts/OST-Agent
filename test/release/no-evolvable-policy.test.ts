@@ -339,6 +339,7 @@ describe("the unattended surface writes no policy into the vault", () => {
         verdict: "supported",
         reasoning: "day-7 return rose from 21% to 28%, past the 25% bar",
         reading: "28%",
+        counted: "parents who opened the app in its first week",
         weighed: ["Streaks lift day-7 return"],
         uncovered: "whether it holds past day 7",
       },

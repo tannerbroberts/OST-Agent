@@ -186,6 +186,7 @@ const EXERCISE: Record<string, unknown[]> = {
       verdict: "inconclusive",
       reasoning: "two of five interviews say so",
       reading: "2 of 5",
+      counted: "5 parents interviewed",
       weighed: ["INBOX:interviews.md"],
       uncovered: "the other three",
     },
