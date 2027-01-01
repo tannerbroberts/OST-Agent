@@ -55,12 +55,13 @@
  * entry, tag and edge both sides wrote. A rule widened far enough to shrink the
  * census breaks one of those three long before it reaches five.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
 import { simpleGit } from "simple-git";
-import { censusPeerMerge, settleNodeCollision, type MergeCensus } from "../../src/ost/vault-merge.js";
+import { censusPeerMerge, readStage, settleNodeCollision, type MergeCensus } from "../../src/ost/vault-merge.js";
 
 /** The bar the assumption test fixed. */
 const JUDGEMENT_BAR = 5;
@@ -250,10 +251,15 @@ function diverge(seed: FixtureNode[]): { local: FixtureNode[]; peer: FixtureNode
   return { local, peer };
 }
 
-async function runCensus(local: FixtureNode[], peer: FixtureNode[], extra?: Record<string, string>): Promise<MergeCensus> {
-  const localDir = tempDir("ost-vm-local-");
-  const peerDir = tempDir("ost-vm-peer-");
-  const scratch = tempDir("ost-vm-scratch-");
+async function runCensus(
+  local: FixtureNode[],
+  peer: FixtureNode[],
+  extra?: Record<string, string>,
+  makeDir: (prefix: string) => string = tempDir,
+): Promise<MergeCensus> {
+  const localDir = makeDir("ost-vm-local-");
+  const peerDir = makeDir("ost-vm-peer-");
+  const scratch = makeDir("ost-vm-scratch-");
   await writeVault(localDir, local, extra);
   await writeVault(peerDir, peer, extra);
   return censusPeerMerge({ localDir, peerDir, scratchDir: scratch, at: AT, peerLabel: "peer" });
@@ -283,11 +289,26 @@ async function runCensus(local: FixtureNode[], peer: FixtureNode[], extra?: Reco
  * A caller must not sort what it returns in place. `Array.sort` mutates, the
  * object is shared, and a reordered field is the one way this optimisation could
  * change another test's meaning.
+ *
+ * Its directories outlive the test that first asks for it. They used to belong to
+ * that test, so when it timed out `afterEach` deleted them under the running merge
+ * and two later tests failed on a wrong count (2027-01-01).
  */
 let plainExchange: Promise<MergeCensus> | undefined;
+const sharedDirs: string[] = [];
+
+afterAll(async () => {
+  await plainExchange?.catch(() => undefined);
+  for (const d of sharedDirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
 function baselineCensus(): Promise<MergeCensus> {
   const { local, peer } = diverge(seedTree());
-  plainExchange ??= runCensus(local, peer);
+  plainExchange ??= runCensus(local, peer, undefined, (prefix) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    sharedDirs.push(dir);
+    return dir;
+  });
   return plainExchange;
 }
 
@@ -385,6 +406,20 @@ describe("peer exchange — counting the conflicts a person has to settle", () =
     // It is a conflict, and it is reported as one — just not as a settled one.
     expect(withState.conflicted).toContain(".ost-agent/state/usage.json");
     expect(withState.judgement.length).toBe(census.judgement.length);
+  });
+});
+
+describe("a side git could not read", () => {
+  test("is an error, and only a side the index lacks is an absent one", async () => {
+    const dir = tempDir("ost-vm-stage-");
+    const g = simpleGit(dir);
+    await g.init();
+    // Stage 2 names an object the repository does not hold; stage 3 has no entry.
+    const entry = `100644 ${"1".repeat(40)} 2\tShared node 7.md\n`;
+    execFileSync("git", ["update-index", "--index-info"], { cwd: dir, input: entry });
+
+    await expect(readStage(g, 2, "Shared node 7.md")).rejects.toThrow();
+    await expect(readStage(g, 3, "Shared node 7.md")).resolves.toBeNull();
   });
 });
 

@@ -60984,10 +60984,12 @@ var DEFAULT_NOT_EXCHANGED = Object.freeze([
 function git4(dir) {
   return simpleGit(path54.resolve(dir));
 }
-async function stage(g, n, file) {
+async function readStage(g, n, file) {
   try {
     return await g.raw(["show", `:${n}:${file}`]);
-  } catch {
+  } catch (e) {
+    const entries = (await g.raw(["ls-files", "-u", "-z", "--", `:(literal)${file}`])).split("\0");
+    if (entries.some((entry) => entry.split("	")[0].endsWith(` ${n}`))) throw e;
     return null;
   }
 }
@@ -61039,8 +61041,8 @@ async function censusPeerMerge(opts) {
       census.judgement.push({ file, reasons: ["not-a-node"], detail: ["not a Markdown node; no rule covers it"] });
       continue;
     }
-    const ours = await stage(g, 2, file);
-    const theirs = await stage(g, 3, file);
+    const ours = await readStage(g, 2, file);
+    const theirs = await readStage(g, 3, file);
     if (ours === null || theirs === null) {
       census.judgement.push({
         file,
