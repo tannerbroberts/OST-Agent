@@ -3221,7 +3221,7 @@ which is distilled Torres canon and safety rules rather than tunable policy.
 > As of 2026-08-06 the workflow is a signal rather than a gate: the build loop merges on
 > gates it runs and watches itself, so a GitHub Actions outage no longer strands finished
 > work (`src/release/ship.ts`, `test/release/ship-repo.test.ts`).
-> *Today:* **met** — 5,631 tests across 402 files, verified 2026-12-30: `npx tsc --noEmit`
+> *Today:* **met** — 5,632 tests across 402 files, verified 2026-12-30: `npx tsc --noEmit`
 > exit 0, and the suite green on every file whose result is a fact about this repository.
 > The file newly merged here (written 2026-09-07, stranded in PR #313 until 2026-12-30) is `test/eval/deferred-permit.test.ts`, which pins that a `status: deferred`
 > Solution holds no build permit. It is not an instrument for a node: it is what the fourth

@@ -614,11 +614,17 @@ function git(dir: string): SimpleGit {
   return simpleGit(path.resolve(dir));
 }
 
-/** `git show :<stage>:<path>`, or null when that stage has no entry (a delete/modify collision). */
-async function stage(g: SimpleGit, n: 2 | 3, file: string): Promise<string | null> {
+/**
+ * `git show :<stage>:<path>`, or null when that stage has no entry (a delete/modify
+ * collision). Any other failure throws: read as an absent side, a git that broke
+ * mid-census came back as conflicts a person has to settle.
+ */
+export async function readStage(g: SimpleGit, n: 2 | 3, file: string): Promise<string | null> {
   try {
     return await g.raw(["show", `:${n}:${file}`]);
-  } catch {
+  } catch (e) {
+    const entries = (await g.raw(["ls-files", "-u", "-z", "--", `:(literal)${file}`])).split("\0");
+    if (entries.some((entry) => entry.split("\t")[0].endsWith(` ${n}`))) throw e;
     return null;
   }
 }
@@ -708,8 +714,8 @@ export async function censusPeerMerge(opts: PeerMergeOptions): Promise<MergeCens
       census.judgement.push({ file, reasons: ["not-a-node"], detail: ["not a Markdown node; no rule covers it"] });
       continue;
     }
-    const ours = await stage(g, 2, file);
-    const theirs = await stage(g, 3, file);
+    const ours = await readStage(g, 2, file);
+    const theirs = await readStage(g, 3, file);
     if (ours === null || theirs === null) {
       census.judgement.push({
         file,
